@@ -8,9 +8,11 @@
  */
 import { requireAdminSession, getAdminEmail, clearAdminSession, getAdminToken } from '../core/auth.js';
 import { getRoleInfo } from '../utils/role.js';
+import { canReviewVehicles, VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
 
 // ─── 登录态守卫 + 头部邮箱展示 ─────────────────────────────
-const adminPayload = requireAdminSession();
+const adminPayload = requireAdminSession('/index.html', ['admin', VEHICLE_REVIEW_ROLE]);
+const vehicleOnly = adminPayload?.role === VEHICLE_REVIEW_ROLE;
 if (adminPayload) {
   const el = document.getElementById('adminEmailDisplay');
   if (el) el.textContent = adminPayload.email || getAdminEmail();
@@ -25,6 +27,14 @@ const profileError = document.getElementById('profileError');
 const profileName = document.getElementById('profileName');
 const profileEmail = document.getElementById('profileEmail');
 const profileRole = document.getElementById('profileRole');
+const vehicleReviewEntry = document.getElementById('vehicleReviewEntry');
+
+if (vehicleOnly) {
+  document.getElementById('adminStatsCard').classList.add('hidden');
+  document.querySelectorAll('.dashboard-btn').forEach(btn => {
+    if (btn !== vehicleReviewEntry) btn.classList.add('hidden');
+  });
+}
 
 // ─── 加载管理员信息 ──────────────────────────
 async function loadProfile() {
@@ -48,7 +58,8 @@ async function loadProfile() {
     profileName.textContent = user.NAME || '未设置';
     profileEmail.textContent = user.email || '—';
 
-    // 身份：由 USER.adm 映射（adm → 管理员 / station → 站长 / 其他 → 普通用户）
+    // 车辆审核入口根据服务端返回的当前数据库角色显示。
+    vehicleReviewEntry.classList.toggle('hidden', !canReviewVehicles(user.adm));
     const role = getRoleInfo(user.adm);
     profileRole.textContent = role.text;
     profileRole.className = role.className;
@@ -73,7 +84,7 @@ document.querySelectorAll('.dashboard-btn:not([disabled])').forEach(btn => {
 logoutBtn.addEventListener('click', () => {
   // 清理 admin_token / admin_email / admin_logged_in
   clearAdminSession();
-  window.location.href = '/admin-login.html';
+  window.location.href = '/index.html';
 });
 
 // ─── 返回按钮 ────────────────────────────────
@@ -109,5 +120,7 @@ async function loadStats() {
 }
 
 // ─── 启动 ────────────────────────────────────
-loadProfile();
-loadStats();
+if (adminPayload) {
+  loadProfile();
+  if (!vehicleOnly) loadStats();
+}

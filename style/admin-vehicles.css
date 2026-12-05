@@ -1,0 +1,153 @@
+.vehicle-review-heading {
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+
+.vehicle-review-heading h1,
+.vehicle-card-heading h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.vehicle-review-heading h1 {
+    font-size: clamp(1.25rem, 3vw, 1.55rem);
+    color: var(--text-primary);
+}
+
+.vehicle-status,
+.vehicle-feedback {
+    color: var(--text-secondary);
+    margin: .75rem 0 0;
+}
+
+.vehicle-feedback:empty {
+    margin: 0;
+}
+
+.vehicle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.vehicle-grid hcw-card {
+    min-width: 0;
+    animation: vehicle-enter 180ms ease both;
+}
+
+.vehicle-grid hcw-card:nth-child(even) {
+    animation-delay: 45ms;
+}
+
+.vehicle-card-heading {
+    min-width: 0;
+    gap: .5rem;
+    flex-wrap: wrap;
+}
+
+.vehicle-card-heading h2 {
+    font-size: 1.1rem;
+}
+
+.vehicle-grid dl {
+    margin: 1rem 0;
+}
+
+.vehicle-grid .detail-info-item {
+    min-width: 0;
+}
+
+.vehicle-grid .detail-value {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.vehicle-grid summary {
+    color: var(--primary);
+    cursor: pointer;
+    padding: .625rem 0;
+}
+
+.vehicle-grid .review-actions {
+    flex-wrap: wrap;
+}
+
+.vehicle-pagination {
+    display: flex;
+    justify-content: center;
+    margin-top: 1rem;
+}
+
+.vehicle-button {
+    min-height: 44px;
+    padding: .55rem 1rem;
+    border: 1px solid currentColor;
+    border-radius: .625rem;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.vehicle-button--approve {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
+.vehicle-button--reject {
+    color: var(--danger);
+}
+
+.vehicle-button:not(:disabled):hover {
+    background: var(--primary-bg);
+    color: var(--primary);
+    transform: translateY(-1px);
+}
+
+.vehicle-button--reject:not(:disabled):hover {
+    color: var(--danger);
+}
+
+.vehicle-button:not(:disabled):active {
+    transform: scale(.97);
+}
+
+.vehicle-button:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.vehicle-review :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+.vehicle-grid[aria-busy="true"]:empty::before {
+    content: "";
+    min-height: 6rem;
+    border-radius: .75rem;
+    background: var(--primary-bg);
+    animation: vehicle-pulse 900ms alternate infinite ease-in-out;
+}
+
+@keyframes vehicle-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes vehicle-pulse {
+    from { opacity: .45; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vehicle-review *, .vehicle-grid[aria-busy="true"]:empty::before {
+        animation: none;
+        transition: none;
+    }
+}

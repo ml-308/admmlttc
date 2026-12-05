@@ -13,6 +13,8 @@
  *   · `admin_logged_in`  —— 登录标记（仅作前端状态判断）
  */
 
+import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
+
 export const ADMIN_TOKEN_KEY = 'admin_token';
 export const ADMIN_EMAIL_KEY = 'admin_email';
 export const ADMIN_LOGGED_IN_KEY = 'admin_logged_in';
@@ -66,9 +68,10 @@ export function clearAdminSession() {
  *   if (!payload) return; // 已跳转，停止后续初始化
  *
  * @param {string} [redirectTo=ADMIN_LOGIN_PAGE] 跳转地址
+ * @param {string[]} [allowedRoles] 可访问该页面的 JWT 角色
  * @returns {object|null} 合法时返回 JWT payload，否则返回 null（并已跳转）
  */
-export function requireAdminSession(redirectTo = ADMIN_LOGIN_PAGE) {
+export function requireAdminSession(redirectTo = ADMIN_LOGIN_PAGE, allowedRoles = ['admin']) {
   const token = getAdminToken();
   if (!token) {
     clearAdminSession();
@@ -77,9 +80,19 @@ export function requireAdminSession(redirectTo = ADMIN_LOGIN_PAGE) {
   }
 
   const payload = parseJwtPayload(token);
-  if (!payload || payload.role !== 'admin' || Date.now() / 1000 > payload.exp) {
+  if (!payload || !Number.isFinite(payload.exp) || Date.now() / 1000 > payload.exp) {
     clearAdminSession();
     window.location.href = redirectTo;
+    return null;
+  }
+
+  if (!allowedRoles.includes(payload.role)) {
+    if (payload.role === VEHICLE_REVIEW_ROLE) {
+      window.location.href = '/admin.html';
+    } else {
+      clearAdminSession();
+      window.location.href = redirectTo;
+    }
     return null;
   }
 

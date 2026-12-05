@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { after, test } from 'node:test';
+import { onRequestPost as login } from '../functions/api/admin-login.js';
+import { onRequest as vehicles } from '../functions/api/admin-vehicles.js';
+import { requireAdmin } from '../functions/_lib/auth-guard.js';
+import { hashPassword } from '../functions/_lib/password.js';
+import { signToken, verifyToken } from '../functions/auth.js';
+import { VEHICLE_REVIEW_ROLE } from '../lib/vehicle-review.mjs';
+
+// Run with Node 22.13+ and the path to the shared 0001_vehicle.sql migration.
+const migration = process.env.VEHICLE_MIGRATION;
+assert.ok(migration, 'Set VEHICLE_MIGRATION to the original 0001_vehicle.sql path');
+const sql = new DatabaseSync(':memory:');
+after(() => sql.close());
+sql.exec(readFileSync(migration, 'utf8'));
+sql.exec('CREATE TABLE USER (id INTEGER PRIMARY KEY, email TEXT, NAME TEXT, password TEXT, adm TEXT, TAK TEXT)');
+const password = await hashPassword('test password');
+for (const [id, adm] of [[1, 'adm'], [2, ' Admin '], [3, 'station'], [4, 'user']]) {
+  sql.prepare('INSERT INTO USER VALUES (?, ?, ?, ?, ?, ?)').run(id, `${id}@test.invalid`, `user${id}`, password, adm, 'test TAK');
+}
+const vehicleId = integer => String(integer).padStart(12, '0');
+const insert = sql.prepare(`INSERT INTO VEHICLE
+  (ID, COMPANY, MODEL, FUELTYPE, VEHICLETYPE, PLATEREGION, PLATEPREFIX, PLATESUFFIX, VIN, REMARK, WRITER, WRITETIME, FINGERPRINT)
+  VALUES (?, '测试车队', '车型', '电力', '公交车', 'mainland', '琼A', '12345', ?, ?, 4, '2026-01-01T00:00:00.000Z', ?)`);
+for (let i = 1; i <= 25; i++) {
+  insert.run(vehicleId(i), `TESTVEHICLE${String(i).padStart(6, '0')}`, '<b>备注</b>', vehicleId(i));
+}
+const timestamp = '2026-01-02T00:00:00.000Z';
+sql.prepare('UPDATE VEHICLE SET PASS = 1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(2));
+sql.prepare('UPDATE VEHICLE SET PASS = -1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(3));
+
+let updateCalls = 0;
+const env = {
+  JWT_SECRET: 'test-only key',
+  mlttcd: {
+    prepare(query) {
+      const statement = sql.prepare(query);
+      return { bind: (...args) => ({
+        first: async () => statement.get(...args),
+        all: async () => ({ results: statement.all(...args) }),
+        run: async () => {
+          if (query.startsWith('UPDATE VEHICLE')) updateCalls++;
+          return { meta: statement.run(...args) };
+        },
+      }) };
+    },
+  },
+};
+const origin = 'https://admin.test.invalid';
+const apiPath = '/api/admin-vehicles';
+const tokens = new Map();
+function loginRequest(id, credentials = {}) {
+  return login({ env, request: new Request(`${origin}/api/admin-login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `${id}@test.invalid`, password: 'test password', adminToken: 'test TAK', ...credentials }),
+  }) });
+}
+function makeRequest(token, { method = 'GET', query = '', headers = {}, body } = {}) {
+  return new Request(`${origin}${apiPath}${query}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    body,
+  });
+}
+async function call(token, options) {
+  const response = await vehicles({ request: makeRequest(token, options), env });
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+  return response;
+}
+function decision(token, id, action, extra = {}) {
+  const options = { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, decision: action, passer: 999, userId: 999 }), ...extra };
+  return call(token, options);
+}
+
+for (const [id, role] of [[1, 'admin'], [2, VEHICLE_REVIEW_ROLE], [3, 'admin']]) {
+  const response = await loginRequest(id);
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  assert.equal((await verifyToken(token, env.JWT_SECRET)).role, role);
+  tokens.set(id, token);
+}
+
+test('admin login requires password and TAK, and the scoped token is denied by legacy guards', async () => {
+  assert.equal((await loginRequest(2, { password: 'wrong' })).status, 401);
+  assert.equal((await loginRequest(2, { adminToken: 'wrong' })).status, 403);
+  assert.equal((await loginRequest(4)).status, 403);
+  assert.equal((await requireAdmin(makeRequest(tokens.get(2)), env)).response.status, 403);
+  assert.equal((await requireAdmin(makeRequest(tokens.get(3)), env)).ok, true);
+});
+
+test('queue pages are pending-only, ordered, complete, and scoped to live DB roles', async () => {
+  const first = await call(tokens.get(1));
+  assert.equal(first.status, 200);
+  const { items, next } = await first.json();
+  const expected = Array.from({ length: 25 }, (_, i) => vehicleId(i + 1)).filter(id => ![vehicleId(2), vehicleId(3)].includes(id));
+  assert.deepEqual(items.map(item => item.id), expected.slice(0, 20));
+  assert.equal(items[0].vin, 'TESTVEHICLE000001');
+  assert.equal(items[0].plate, '琼A12345');
+  assert.equal(items[0].writer, 4);
+  assert.equal(items[0].writeTime, '2026-01-01T00:00:00.000Z');
+  assert.equal(items[0].remark, '<b>备注</b>');
+  assert.equal(Object.keys(items[0]).length, 31);
+  assert.equal(next, expected[19]);
+  const second = await call(tokens.get(2), { query: `?after=${next}` });
+  assert.equal(second.status, 200);
+  const tail = await second.json();
+  assert.deepEqual(tail.items.map(item => item.id), expected.slice(20));
+  assert.equal(tail.next, null);
+  assert.deepEqual(await (await call(tokens.get(1), { query: '?after=999999999999' })).json(), { items: [], next: null });
+  assert.equal((await call(tokens.get(1), { query: '?after=123' })).status, 400);
+});
+
+test('both methods deny unauthorized, station, missing users, and changed DB roles', async () => {
+  const expired = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, -10);
+  const noExpiry = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, null);
+  const wrongSecret = await signToken({ role: 'admin', userId: 1 }, 'wrong secret');
+  const wrongRole = await signToken({ role: 'user', userId: 1 }, env.JWT_SECRET);
+  const missingUser = await signToken({ role: 'admin', userId: 999 }, env.JWT_SECRET);
+  const ordinaryUser = await signToken({ role: 'admin', userId: 4 }, env.JWT_SECRET);
+  const invalidId = await signToken({ role: 'admin', userId: true }, env.JWT_SECRET);
+  const checks = [[null, 401], [expired, 401], [noExpiry, 401], [wrongSecret, 401], [wrongRole, 403],
+    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [tokens.get(3), 403]];
+  for (const [token, code] of checks) {
+    assert.equal((await call(token)).status, code);
+    assert.equal((await decision(token, vehicleId(1), 'approve')).status, code);
+  }
+  sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('station', 2);
+  try {
+    assert.equal((await call(tokens.get(2))).status, 403);
+    assert.equal((await decision(tokens.get(2), vehicleId(1), 'approve')).status, 403);
+  } finally {
+    sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('admin', 2);
+  }
+  assert.equal(updateCalls, 0);
+});
+
+test('wrong origin, content type, method or decision cannot write', async () => {
+  const token = tokens.get(1);
+  for (const headers of [{}, { Origin: 'https://public.test.invalid' }, { Origin: origin, 'Sec-Fetch-Site': 'same-site' }]) {
+    assert.equal((await decision(token, vehicleId(1), 'approve', { headers })).status, 403);
+  }
+  assert.equal((await call(token, { headers: { Origin: 'https://public.test.invalid' } })).status, 403);
+  assert.equal((await call(token, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.equal((await decision(token, vehicleId(1), 'approve', { headers: { Origin: origin } })).status, 415);
+  assert.equal((await decision(token, vehicleId(1), 'approve', { body: '{' })).status, 400);
+  assert.equal((await decision(token, vehicleId(1), 'delete')).status, 400);
+  assert.equal((await decision(token, 1, 'approve')).status, 400);
+  const post = await call(token, { method: 'POST' });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get('Allow'), 'GET, PATCH');
+  assert.equal(updateCalls, 0);
+});
+
+test('approve and reject bind reviewer ID and ISO time, with one write per review and stale conflicts', async () => {
+  const reviewer = tokens.get(1);
+  const scoped = tokens.get(2);
+  const state = sql.prepare('SELECT PASS, PASSER, PASSTIME FROM VEHICLE WHERE ID = ?');
+  const responses = await Promise.all([decision(reviewer, vehicleId(1), 'approve'), decision(scoped, vehicleId(1), 'reject')]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  const winner = responses[0].ok ? { reviewer: 1, pass: 1 } : { reviewer: 2, pass: -1 };
+  const first = state.get(vehicleId(1));
+  assert.equal(first.PASS, winner.pass);
+  assert.equal(first.PASSER, winner.reviewer);
+  assert.equal(new Date(first.PASSTIME).toISOString(), first.PASSTIME);
+  assert.equal((await decision(reviewer, vehicleId(1), 'approve')).status, 409);
+  assert.deepEqual(state.get(vehicleId(1)), first);
+  assert.equal((await decision(scoped, vehicleId(4), 'reject')).status, 200);
+  assert.equal(state.get(vehicleId(4)).PASS, -1);
+  assert.equal(state.get(vehicleId(4)).PASSER, 2);
+  assert.equal((await decision(reviewer, vehicleId(5), 'approve')).status, 200);
+  assert.equal(state.get(vehicleId(5)).PASS, 1);
+  assert.equal(state.get(vehicleId(5)).PASSER, 1);
+  assert.equal((await decision(reviewer, '999999999999', 'approve')).status, 409);
+  assert.equal(updateCalls, 6);
+});

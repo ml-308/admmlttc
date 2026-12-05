@@ -34,7 +34,7 @@ const ROLE_USER = { key: 'user', text: '普通用户', className: 'role-badge ro
  */
 export function getRoleInfo(adm) {
   const value = String(adm ?? '').trim().toLowerCase();
-  if (value === 'adm') return ROLE_ADMIN;
+  if (value === 'adm' || value === 'admin') return ROLE_ADMIN;
   if (value === 'station') return ROLE_STATION;
   return ROLE_USER;
 }

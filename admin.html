@@ -50,7 +50,7 @@
         </hcw-card>
 
         <!-- 数据统计概览 -->
-        <hcw-card class="mt-lg">
+        <hcw-card class="mt-lg" id="adminStatsCard">
             <hcw-card-title class="card-title-sm">数据统计</hcw-card-title>
             <div class="admin-stats-grid" id="adminStatsGrid">
                 <div class="admin-stat">
@@ -73,11 +73,11 @@
             <div id="adminStatsError" class="hidden state-error">统计加载失败</div>
         </hcw-card>
 
-        <!-- 6 大功能按钮 -->
         <hcw-card class="mt-lg">
             <hcw-card-title class="card-title-sm">功能菜单</hcw-card-title>
             <div class="admin-dashboard-grid">
                 <hcw-button class="dashboard-btn" primary flat data-href="/admin-review.html">时刻表审核</hcw-button>
+                <hcw-button id="vehicleReviewEntry" class="dashboard-btn hidden" flat data-href="/admin-vehicles.html">车辆审核</hcw-button>
                 <hcw-button class="dashboard-btn" flat data-href="/admin-users.html">用户信息</hcw-button>
                 <hcw-button class="dashboard-btn" flat data-href="/admin-reports.html">错误报告</hcw-button>
                 <hcw-button class="dashboard-btn" disabled flat>系统设置</hcw-button>

@@ -33,6 +33,14 @@ lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
 - 调整额度：修改 `functions/_middleware.js` 的 `pickLimit()`（或接口内的 `checkRateLimit()` 参数）。
 - 公共实现：`functions/_lib/rate-limit.js`；未绑定 KV 或 KV 异常时**自动放行**，保证站点可用性。
 
+## 车辆审核（v1.6.2）
+
+管理首页的「车辆审核」可查看待审核车辆资料，支持通过发布与驳回。接口和页面仅允许 `USER.adm` 为 `adm` 或 `admin` 的账号访问。管理站的 `mlttcd` 绑定使用主站的 D1 数据库及 `VEHICLE` 表。
+
+- `GET /api/admin-vehicles` 返回 `{ items, next }`。用 `after` 传入上页返回的 12 位游标继续读取。
+- `PATCH /api/admin-vehicles` 接受 `{ id, decision }`，其中 `decision` 为 `approve` 或 `reject`。记录已处理或不存在时返回 `409`。
+- 两种请求均使用管理站 Bearer 令牌，审核写入需要同源 JSON 请求。
+
 ## 错误报告（v1.4.0）
 
 主站的时刻表详情页新增「错误报告」入口，用户提交的错误说明写入 D1 表 `TIMETABLE_REPORT`

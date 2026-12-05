@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>管理员 - 车辆审核</title>
+    <link rel="stylesheet" href="/style/index.css">
+    <link rel="stylesheet" href="/style/timetable.css">
+    <link rel="stylesheet" href="/style/timetable-detail.css">
+    <link rel="stylesheet" href="/style/admin-vehicles.css">
+    <script src="/lib/ui/init.mjs" type="module"></script>
+    <script src="/src/auth-header.js" type="module"></script>
+</head>
+<body>
+    <hcw-body-header>
+        <hcw-button href="/admin.html" flat fill class="btn-min-md">返回面板</hcw-button>
+        <div class="logo-area"><div class="logo-text">MLTTC - 车辆审核</div></div>
+        <p hidden-on-mobile class="header-note">管理员面板</p>
+        <div id="headerAuthArea">
+            <hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
+            <span class="header-email" id="adminEmailDisplay"></span>
+            <hcw-button id="logoutBtn" flat class="btn-min-sm btn-sm">退出</hcw-button>
+        </div>
+    </hcw-body-header>
+
+    <hcw-article>
+        <section class="vehicle-review" aria-labelledby="queueTitle">
+            <hcw-card>
+                <div class="card-title-row vehicle-review-heading">
+                    <h1 id="queueTitle" tabindex="-1">待审核车辆</h1>
+                    <button type="button" class="vehicle-button" id="reloadBtn">刷新列表</button>
+                </div>
+                <p id="queueStatus" class="vehicle-status" role="status">正在加载待审核车辆…</p>
+                <p id="reviewFeedback" class="vehicle-feedback" role="status"></p>
+                <a id="loginLink" href="/index.html" class="hidden">重新登录</a>
+            </hcw-card>
+            <div id="vehicleList" class="vehicle-grid" aria-labelledby="queueTitle" aria-busy="true"></div>
+            <div class="vehicle-pagination">
+                <button type="button" class="vehicle-button" id="moreBtn" hidden>加载更多</button>
+            </div>
+        </section>
+    </hcw-article>
+
+    <hcw-body-footer></hcw-body-footer>
+    <script src="/src/pages/admin-vehicles.js" type="module"></script>
+</body>
+</html>
