@@ -8,7 +8,7 @@
  */
 import { requireAdminSession, getAdminEmail, clearAdminSession, getAdminToken } from '../core/auth.js';
 import { getRoleInfo } from '../utils/role.js';
-import { canReviewVehicles, VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
+import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
 
 // ─── 登录态守卫 + 头部邮箱展示 ─────────────────────────────
 const adminPayload = requireAdminSession('/index.html', ['admin', VEHICLE_REVIEW_ROLE]);
@@ -58,8 +58,6 @@ async function loadProfile() {
     profileName.textContent = user.NAME || '未设置';
     profileEmail.textContent = user.email || '—';
 
-    // 车辆审核入口根据服务端返回的当前数据库角色显示。
-    vehicleReviewEntry.classList.toggle('hidden', !canReviewVehicles(user.adm));
     const role = getRoleInfo(user.adm);
     profileRole.textContent = role.text;
     profileRole.className = role.className;

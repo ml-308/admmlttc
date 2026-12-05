@@ -44,9 +44,15 @@ async function route(request, env) {
   if (method === 'GET') {
     const after = url.searchParams.get('after');
     if (after !== null && !ID_PATTERN.test(after)) return jsonError('分页游标格式不正确', 400);
-    const { results } = await db.prepare(
-      `SELECT ${COLUMNS} FROM VEHICLE WHERE PASS = 0 AND ID > ? ORDER BY ID LIMIT ?`,
-    ).bind(after ?? '', PAGE_SIZE + 1).all();
+    const scope = url.searchParams.get('scope') ?? 'pending';
+    if (scope !== 'pending' && scope !== 'reviewed') return jsonError('审核状态筛选不正确', 400);
+    const { results } = await (scope === 'reviewed'
+      ? db.prepare(`SELECT ${COLUMNS}, PASS AS pass, PASSER AS passer, PASSTIME AS passTime
+          FROM VEHICLE WHERE PASS = 1 AND ID < ? ORDER BY ID DESC LIMIT ?`)
+        .bind(after ?? '\uffff', PAGE_SIZE + 1)
+      : db.prepare(`SELECT ${COLUMNS} FROM VEHICLE WHERE PASS = 0 AND ID > ? ORDER BY ID LIMIT ?`)
+        .bind(after ?? '', PAGE_SIZE + 1)
+    ).all();
     const items = results.slice(0, PAGE_SIZE);
     return json({ items, next: results.length > PAGE_SIZE ? items.at(-1).id : null });
   }

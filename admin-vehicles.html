@@ -24,21 +24,33 @@
     </hcw-body-header>
 
     <hcw-article>
-        <section class="vehicle-review" aria-labelledby="queueTitle">
-            <hcw-card>
-                <div class="card-title-row vehicle-review-heading">
-                    <h1 id="queueTitle" tabindex="-1">待审核车辆</h1>
-                    <button type="button" class="vehicle-button" id="reloadBtn">刷新列表</button>
-                </div>
-                <p id="queueStatus" class="vehicle-status" role="status">正在加载待审核车辆…</p>
-                <p id="reviewFeedback" class="vehicle-feedback" role="status"></p>
-                <a id="loginLink" href="/index.html" class="hidden">重新登录</a>
-            </hcw-card>
-            <div id="vehicleList" class="vehicle-grid" aria-labelledby="queueTitle" aria-busy="true"></div>
-            <div class="vehicle-pagination">
-                <button type="button" class="vehicle-button" id="moreBtn" hidden>加载更多</button>
+        <p id="accessStatus" role="status" class="detail-loading hidden" tabindex="-1"></p>
+        <a id="loginLink" href="/index.html" class="hidden">重新登录</a>
+        <div id="reviewEntrance">
+            <div class="menu-bar">
+                <hcw-button id="startReviewBtn" primary flat class="btn-min-2xl" disabled>审核车辆</hcw-button>
             </div>
-        </section>
+            <hcw-card class="mt-lg">
+                <hcw-card-title class="card-title-row">
+                    <span class="text-success">已审核车辆</span>
+                    <span id="reviewedCount" class="meta-count"></span>
+                </hcw-card-title>
+                <p id="reviewedStatus" class="vehicle-status" role="status">正在加载已审核车辆…</p>
+                <div id="reviewedList" class="result-area result-list result-list--grid mt-sm"></div>
+                <div class="vehicle-pagination">
+                    <hcw-button id="moreReviewedBtn" flat class="hidden">加载更多</hcw-button>
+                    <hcw-button id="retryReviewedBtn" flat class="hidden">重试</hcw-button>
+                </div>
+            </hcw-card>
+        </div>
+        <div id="reviewWorkArea" class="hidden">
+            <div class="menu-bar">
+                <hcw-button id="reviewBackBtn" flat class="btn-min-md">返回审核首页</hcw-button>
+            </div>
+            <p id="queueStatus" class="vehicle-status" role="status" tabindex="-1"></p>
+            <hcw-button id="retryPendingBtn" flat class="hidden">重试</hcw-button>
+            <div id="reviewCard" class="vehicle-grid hidden"></div>
+        </div>
     </hcw-article>
 
     <hcw-body-footer></hcw-body-footer>
