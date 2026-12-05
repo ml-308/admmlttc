@@ -5,17 +5,15 @@
  *
  * 管理后台登录，三步校验全部在服务端完成：
  *   1. 账号（邮箱或昵称）+ 密码正确
- *   2. `USER.adm` 属于允许登录的角色（`adm`、`station` 或 `admin`）
+ *   2. `USER.adm` 为 `adm` 或 `STATION`（忽略大小写）
  *   3. 提交的 `adminToken` 与 `USER.TAK` 列一致
- * `admin` 账号签发仅用于车辆审核的 JWT，保留 `adm` 和 `station` 的原有权限。
  */
 import { signToken } from '../auth.js';
 import { verifyPassword } from '../_lib/password.js';
 import { json, jsonFail } from '../_lib/response.js';
-import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
+import { normalizeDatabaseRole } from '../../lib/vehicle-review.mjs';
 
-/** 允许进入管理后台的 adm 取值（小写比较） */
-const ADMIN_ROLES = ['adm', 'station', 'admin'];
+const ADMIN_ROLES = ['adm', 'station'];
 
 /** 管理员 JWT 有效期（秒）：3 天 */
 const ADMIN_TOKEN_EXPIRY = 259200;
@@ -50,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     // ── 校验管理员角色 ────────────────────────────────────
-    const admValue = String(user.adm || '').trim().toLowerCase();
+    const admValue = normalizeDatabaseRole(user.adm);
     if (!ADMIN_ROLES.includes(admValue)) {
       return jsonFail('该账号无管理员权限', 403);
     }
@@ -68,7 +66,7 @@ export async function onRequestPost({ request, env }) {
 
     // ── 签发 JWT ──────────────────────────────────────────
     const token = await signToken(
-      { userId: user.id, email: user.email, role: admValue === 'admin' ? VEHICLE_REVIEW_ROLE : 'admin' },
+      { userId: user.id, email: user.email, role: 'admin' },
       env.JWT_SECRET,
       ADMIN_TOKEN_EXPIRY
     );

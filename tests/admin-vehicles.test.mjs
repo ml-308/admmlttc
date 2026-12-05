@@ -7,7 +7,7 @@ import { onRequest as vehicles } from '../functions/api/admin-vehicles.js';
 import { requireAdmin } from '../functions/_lib/auth-guard.js';
 import { hashPassword } from '../functions/_lib/password.js';
 import { signToken, verifyToken } from '../functions/auth.js';
-import { VEHICLE_REVIEW_ROLE } from '../lib/vehicle-review.mjs';
+import { getRoleInfo } from '../src/utils/role.js';
 
 // Run with Node 22.13+ and the path to the shared 0001_vehicle.sql migration.
 const migration = process.env.VEHICLE_MIGRATION;
@@ -17,7 +17,7 @@ after(() => sql.close());
 sql.exec(readFileSync(migration, 'utf8'));
 sql.exec('CREATE TABLE USER (id INTEGER PRIMARY KEY, email TEXT, NAME TEXT, password TEXT, adm TEXT, TAK TEXT)');
 const password = await hashPassword('test password');
-for (const [id, adm] of [[1, 'adm'], [2, ' Admin '], [3, 'station'], [4, 'user']]) {
+for (const [id, adm] of [[1, 'adm'], [2, ' AdM '], [3, 'STATION'], [4, 'user'], [5, 'admin'], [6, null]]) {
   sql.prepare('INSERT INTO USER VALUES (?, ?, ?, ?, ?, ?)').run(id, `${id}@test.invalid`, `user${id}`, password, adm, 'test TAK');
 }
 const vehicleId = integer => String(integer).padStart(12, '0');
@@ -77,20 +77,23 @@ function decision(token, id, action, extra = {}) {
   return call(token, options);
 }
 
-for (const [id, role] of [[1, 'admin'], [2, VEHICLE_REVIEW_ROLE], [3, 'admin']]) {
+for (const id of [1, 2, 3]) {
   const response = await loginRequest(id);
   assert.equal(response.status, 200);
   const { token } = await response.json();
-  assert.equal((await verifyToken(token, env.JWT_SECRET)).role, role);
+  assert.equal((await verifyToken(token, env.JWT_SECRET)).role, 'admin');
   tokens.set(id, token);
 }
 
-test('admin login requires password and TAK, and the scoped token is denied by legacy guards', async () => {
+test('admin login and role labels use the stored roles, with password and TAK required', async () => {
   assert.equal((await loginRequest(2, { password: 'wrong' })).status, 401);
   assert.equal((await loginRequest(2, { adminToken: 'wrong' })).status, 403);
-  assert.equal((await loginRequest(4)).status, 403);
-  assert.equal((await requireAdmin(makeRequest(tokens.get(2)), env)).response.status, 403);
+  for (const id of [4, 5, 6]) assert.equal((await loginRequest(id)).status, 403);
   assert.equal((await requireAdmin(makeRequest(tokens.get(3)), env)).ok, true);
+  for (const [role, label] of [['adm', '管理员'], [' AdM ', '管理员'], ['STATION', '站长'],
+    ['user', '普通用户'], ['admin', '普通用户'], [null, '普通用户']]) {
+    assert.equal(getRoleInfo(role).text, label);
+  }
 });
 
 test('queue pages are pending-only, ordered, complete, and scoped to live DB roles', async () => {
@@ -122,19 +125,20 @@ test('both methods deny unauthorized, station, missing users, and changed DB rol
   const wrongRole = await signToken({ role: 'user', userId: 1 }, env.JWT_SECRET);
   const missingUser = await signToken({ role: 'admin', userId: 999 }, env.JWT_SECRET);
   const ordinaryUser = await signToken({ role: 'admin', userId: 4 }, env.JWT_SECRET);
+  const legacyRole = await signToken({ role: 'vehicle-review', userId: 5 }, env.JWT_SECRET);
   const invalidId = await signToken({ role: 'admin', userId: true }, env.JWT_SECRET);
   const checks = [[null, 401], [expired, 401], [noExpiry, 401], [wrongSecret, 401], [wrongRole, 403],
-    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [tokens.get(3), 403]];
+    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [legacyRole, 403], [tokens.get(3), 403]];
   for (const [token, code] of checks) {
     assert.equal((await call(token)).status, code);
     assert.equal((await decision(token, vehicleId(1), 'approve')).status, code);
   }
-  sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('station', 2);
+  sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('STATION', 2);
   try {
     assert.equal((await call(tokens.get(2))).status, 403);
     assert.equal((await decision(tokens.get(2), vehicleId(1), 'approve')).status, 403);
   } finally {
-    sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('admin', 2);
+    sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run(' AdM ', 2);
   }
   assert.equal(updateCalls, 0);
 });
