@@ -35,7 +35,7 @@ lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
 
 ## 车辆审核（v1.6.2）
 
-管理首页的「车辆审核」可查看待审核车辆资料，支持通过发布与驳回。待审数据和审核操作仅允许 `USER.adm` 为 `adm` 的账号访问。`STATION` 可登录管理站，车辆审核接口返回无权限。管理站的 `mlttcd` 绑定使用主站的 D1 数据库及 `VEHICLE` 表。
+管理首页的「车辆审核」可查看待审核车辆资料，支持通过发布与驳回。管理员（`USER.adm` 为 `adm`）和站长（`STATION`）均可查看待审与已审核车辆，并通过或驳回待审记录。管理站的 `mlttcd` 绑定使用主站的 D1 数据库及 `VEHICLE` 表。
 
 - `GET /api/admin-vehicles` 返回 `{ items, next }`。用 `after` 传入上页返回的 12 位游标继续读取。
 - `PATCH /api/admin-vehicles` 接受 `{ id, decision }`，其中 `decision` 为 `approve` 或 `reject`。记录已处理或不存在时返回 `409`。

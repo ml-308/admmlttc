@@ -109,7 +109,7 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
   assert.equal(items[0].remark, '<b>备注</b>');
   assert.equal(Object.keys(items[0]).length, 31);
   assert.equal(next, expected[19]);
-  const second = await call(tokens.get(2), { query: `?after=${next}` });
+  const second = await call(tokens.get(3), { query: `?after=${next}` });
   assert.equal(second.status, 200);
   const tail = await second.json();
   assert.deepEqual(tail.items.map(item => item.id), expected.slice(20));
@@ -118,7 +118,7 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
   assert.equal((await call(tokens.get(1), { query: '?after=123' })).status, 400);
 });
 
-test('both methods deny unauthorized, station, missing users, and changed DB roles', async () => {
+test('both methods deny unauthorized, missing users, and accounts downgraded to user', async () => {
   const expired = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, -10);
   const noExpiry = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, null);
   const wrongSecret = await signToken({ role: 'admin', userId: 1 }, 'wrong secret');
@@ -128,12 +128,12 @@ test('both methods deny unauthorized, station, missing users, and changed DB rol
   const legacyRole = await signToken({ role: 'vehicle-review', userId: 5 }, env.JWT_SECRET);
   const invalidId = await signToken({ role: 'admin', userId: true }, env.JWT_SECRET);
   const checks = [[null, 401], [expired, 401], [noExpiry, 401], [wrongSecret, 401], [wrongRole, 403],
-    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [legacyRole, 403], [tokens.get(3), 403]];
+    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [legacyRole, 403]];
   for (const [token, code] of checks) {
     assert.equal((await call(token)).status, code);
     assert.equal((await decision(token, vehicleId(1), 'approve')).status, code);
   }
-  sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('STATION', 2);
+  sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('user', 2);
   try {
     assert.equal((await call(tokens.get(2))).status, 403);
     assert.equal((await decision(tokens.get(2), vehicleId(1), 'approve')).status, 403);
@@ -162,23 +162,26 @@ test('wrong origin, content type, method or decision cannot write', async () => 
 
 test('approve and reject bind reviewer ID and ISO time, with one write per review and stale conflicts', async () => {
   const reviewer = tokens.get(1);
-  const scoped = tokens.get(2);
+  const station = tokens.get(3);
   const state = sql.prepare('SELECT PASS, PASSER, PASSTIME FROM VEHICLE WHERE ID = ?');
-  const responses = await Promise.all([decision(reviewer, vehicleId(1), 'approve'), decision(scoped, vehicleId(1), 'reject')]);
+  const responses = await Promise.all([decision(reviewer, vehicleId(1), 'approve'), decision(station, vehicleId(1), 'reject')]);
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
-  const winner = responses[0].ok ? { reviewer: 1, pass: 1 } : { reviewer: 2, pass: -1 };
+  const winner = responses[0].ok ? { reviewer: 1, pass: 1 } : { reviewer: 3, pass: -1 };
   const first = state.get(vehicleId(1));
   assert.equal(first.PASS, winner.pass);
   assert.equal(first.PASSER, winner.reviewer);
   assert.equal(new Date(first.PASSTIME).toISOString(), first.PASSTIME);
   assert.equal((await decision(reviewer, vehicleId(1), 'approve')).status, 409);
   assert.deepEqual(state.get(vehicleId(1)), first);
-  assert.equal((await decision(scoped, vehicleId(4), 'reject')).status, 200);
+  assert.equal((await decision(station, vehicleId(4), 'reject')).status, 200);
   assert.equal(state.get(vehicleId(4)).PASS, -1);
-  assert.equal(state.get(vehicleId(4)).PASSER, 2);
-  assert.equal((await decision(reviewer, vehicleId(5), 'approve')).status, 200);
+  assert.equal(state.get(vehicleId(4)).PASSER, 3);
+  assert.equal((await decision(station, vehicleId(5), 'approve')).status, 200);
   assert.equal(state.get(vehicleId(5)).PASS, 1);
-  assert.equal(state.get(vehicleId(5)).PASSER, 1);
+  assert.equal(state.get(vehicleId(5)).PASSER, 3);
   assert.equal((await decision(reviewer, '999999999999', 'approve')).status, 409);
   assert.equal(updateCalls, 6);
+  const reviewed = await call(station, { query: '?scope=reviewed' });
+  assert.equal(reviewed.status, 200);
+  assert.ok((await reviewed.json()).items.some(item => item.id === vehicleId(5) && item.passer === 3));
 });
