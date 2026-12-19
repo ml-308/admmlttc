@@ -75,11 +75,17 @@ function adminAuthHeaders(extra = {}) {
 function renderTimeChips(container, timeStr) {
   container.innerHTML = '';
   if (timeStr === 'Remove') {
-    container.innerHTML = '<span class="detail-time-chip">线路已撤销</span>';
+    const chip = document.createElement('span');
+    chip.className = 'detail-time-chip';
+    chip.textContent = '线路已撤销';
+    container.appendChild(chip);
     return;
   }
   if (!timeStr || timeStr === 'unknown') {
-    container.innerHTML = '<span class="detail-time-chip">未填写或无发车班次</span>';
+    const chip = document.createElement('span');
+    chip.className = 'detail-time-chip';
+    chip.textContent = '未填写或无发车班次';
+    container.appendChild(chip);
     return;
   }
   const parts = String(timeStr).split(/[\t\n\r]+/).map(t => t.trim()).filter(t => t);
@@ -91,7 +97,10 @@ function renderTimeChips(container, timeStr) {
       container.appendChild(chip);
     });
   } else {
-    container.innerHTML = '<span class="detail-time-chip">未填写或无发车班次</span>';
+    const chip = document.createElement('span');
+    chip.className = 'detail-time-chip';
+    chip.textContent = '未填写或无发车班次';
+    container.appendChild(chip);
   }
 }
 
@@ -147,28 +156,56 @@ function createReviewedCard(item) {
   const card = document.createElement('div');
   card.className = 'result-item';
   card.dataset.id = item.ID;
-  card.innerHTML = `
-    <div class="result-item-header">
-      <span class="result-item-id">#${item.ID}</span>
-      <span class="result-item-route">${item.CITY || '?'} · ${item.WAY || '?'}</span>
-    </div>
-    <div class="result-item-body">
-      <div class="result-item-stations">
-        <span class="station-label">起点</span>
-        <span class="station-name">${item.START || '?'}</span>
-        <span class="station-arrow">→</span>
-        <span class="station-label">终点</span>
-        <span class="station-name">${item.END || '?'}</span>
-      </div>
-      ${item.SPECIAL && item.SPECIAL !== '无' ? `<div class="result-item-note">${item.SPECIAL}</div>` : ''}
-      <div class="result-item-meta">
-        <span>执行: ${(!item.STARTTIME || item.STARTTIME === '1000-1-1') ? '未知' : item.STARTTIME}</span>
-        <span>作者: ${item.WRITER_NAME || item.WRITER || '未知'}</span>
-        <span>写入: ${item.WRITETIME || '未知'}</span>
-        <span>审核: ${item.PASSER || '管理员'}</span>
-      </div>
-    </div>
-  `;
+  const header = document.createElement('div');
+  header.className = 'result-item-header';
+  const id = document.createElement('span');
+  id.className = 'result-item-id';
+  id.textContent = `#${item.ID ?? ''}`;
+  const route = document.createElement('span');
+  route.className = 'result-item-route';
+  route.textContent = `${item.CITY || '?'} · ${item.WAY || '?'}`;
+  header.append(id, route);
+  const body = document.createElement('div');
+  body.className = 'result-item-body';
+  const stations = document.createElement('div');
+  stations.className = 'result-item-stations';
+  for (const [label, value, className] of [
+    ['起点', item.START, 'station-name'],
+    ['→', '', 'station-arrow'],
+    ['终点', item.END, 'station-name']
+  ]) {
+    if (className !== 'station-arrow') {
+      const caption = document.createElement('span');
+      caption.className = 'station-label';
+      caption.textContent = label;
+      stations.appendChild(caption);
+    }
+    const field = document.createElement('span');
+    field.className = className;
+    field.textContent = className === 'station-arrow' ? label : (value || '?');
+    stations.appendChild(field);
+  }
+  body.appendChild(stations);
+  if (item.SPECIAL && item.SPECIAL !== '无') {
+    const note = document.createElement('div');
+    note.className = 'result-item-note';
+    note.textContent = item.SPECIAL;
+    body.appendChild(note);
+  }
+  const meta = document.createElement('div');
+  meta.className = 'result-item-meta';
+  for (const text of [
+    `执行: ${(!item.STARTTIME || item.STARTTIME === '1000-1-1') ? '未知' : item.STARTTIME}`,
+    `作者: ${item.WRITER_NAME || item.WRITER || '未知'}`,
+    `写入: ${item.WRITETIME || '未知'}`,
+    `审核: ${item.PASSER || '管理员'}`
+  ]) {
+    const field = document.createElement('span');
+    field.textContent = text;
+    meta.appendChild(field);
+  }
+  body.appendChild(meta);
+  card.append(header, body);
   card.addEventListener('click', () => { window.location.href = `/admin-detail.html?id=${encodeURIComponent(item.ID)}`; });
   return card;
 }

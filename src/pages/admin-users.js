@@ -32,7 +32,7 @@ const userPrevBtn = document.getElementById('userPrevBtn');
 const userNextBtn = document.getElementById('userNextBtn');
 const userPageInfo = document.getElementById('userPageInfo');
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 let allUsers = [];
 let currentPage = 0;
 
@@ -46,22 +46,29 @@ async function loadUsers() {
   const token = getAdminToken();
 
   try {
-    const res = await fetch('/api/admin-users', {
+    const first = await fetch(`/api/admin-users?limit=${PAGE_SIZE}&offset=0`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
-
-    if (!res.ok) {
-      userLoading.classList.add('hidden');
-      userError.classList.remove('hidden');
-      return;
+    if (!first.ok) throw new Error('加载失败');
+    const firstPage = await first.json();
+    allUsers = firstPage.users || [];
+    let offset = allUsers.length;
+    let hasMore = Boolean(firstPage.hasMore);
+    while (hasMore && offset < 1000) {
+      const res = await fetch(`/api/admin-users?limit=${PAGE_SIZE}&offset=${offset}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('加载失败');
+      const page = await res.json();
+      allUsers.push(...(page.users || []));
+      offset += page.users.length;
+      hasMore = Boolean(page.hasMore);
+      if (!hasMore || page.users?.length === 0) break;
     }
-
-    const json = await res.json();
-    allUsers = json.users || [];
     currentPage = 0;
 
     userLoading.classList.add('hidden');
-    userCount.textContent = allUsers.length + ' 人';
+    userCount.textContent = `${allUsers.length}${hasMore ? '+' : ''} 人`;
 
     if (allUsers.length === 0) {
       userEmpty.classList.remove('hidden');
@@ -96,18 +103,28 @@ function renderPage() {
     // 身份：由 USER.adm 映射（管理员 / 站长 / 普通用户）
     const { text: roleText, className: roleClass } = getRoleInfo(user.adm);
 
-    card.innerHTML = `
-      <div class="result-item-header">
-        <span class="result-item-id">#${user.id || '?'}</span>
-        <span class="result-item-route">${user.NAME || '未设置昵称'}</span>
-      </div>
-      <div class="result-item-body">
-        <div class="result-item-meta" style="display:flex; flex-wrap:wrap; gap:8px;">
-          <span>${user.email || '—'}</span>
-          <span class="${roleClass}">${roleText}</span>
-        </div>
-      </div>
-    `;
+    const header = document.createElement('div');
+    header.className = 'result-item-header';
+    const id = document.createElement('span');
+    id.className = 'result-item-id';
+    id.textContent = `#${user.id || '?'}`;
+    const name = document.createElement('span');
+    name.className = 'result-item-route';
+    name.textContent = user.NAME || '未设置昵称';
+    header.append(id, name);
+    const body = document.createElement('div');
+    body.className = 'result-item-body';
+    const meta = document.createElement('div');
+    meta.className = 'result-item-meta';
+    meta.style.display = 'flex';
+    meta.style.flexWrap = 'wrap';
+    meta.style.gap = '8px';
+    const role = document.createElement('span');
+    role.className = roleClass;
+    role.textContent = roleText;
+    meta.append(role);
+    body.appendChild(meta);
+    card.append(header, body);
 
     userList.appendChild(card);
   });

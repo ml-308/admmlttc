@@ -86,13 +86,18 @@ export async function onRequestPost({ request, env }) {
       return jsonError('无效的请求数据', 400);
     }
 
-    const { id, passer, pass, action } = body;
+    const { id, pass, action } = body;
     if (!id) {
       return jsonError('缺少时刻表ID', 400);
     }
 
+    if ((action && pass !== undefined) || (!action && (pass === undefined || Number(pass) !== 1))) {
+      return jsonError('审核动作无效', 400);
+    }
+    const passer = auth.payload.email || '管理员';
+
     // ── 通过：PASS=1 + 记录审核人，并清除驳回标记（不改动 SPECIAL）──
-    if (action === 'approve' || (pass !== undefined && Number(pass) === 1)) {
+    if (action === 'approve' || (!action && Number(pass) === 1)) {
       const result = await env.mlttcd.prepare(
         `UPDATE TIMETABLE SET PASS = 1, PASSER = ?, BACK = 0
          WHERE ID = ?`
@@ -109,7 +114,7 @@ export async function onRequestPost({ request, env }) {
     // 先 SELECT 再 UPDATE 会产生两次往返；这里直接用 UPDATE 的
     // `meta.changes` 判断记录是否存在（与上面「通过」分支同一写法）。
     // 记录不存在时 UPDATE 命中 0 行，不产生任何数据改动，仍返回同一个 404。
-    if (action === 'reject') {
+    if (action === 'reject' && pass === undefined) {
       const result = await env.mlttcd.prepare(
         'UPDATE TIMETABLE SET PASS = 0, BACK = 1, PASSER = ? WHERE ID = ?'
       ).bind(passer || '管理员', id).run();

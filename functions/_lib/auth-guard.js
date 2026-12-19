@@ -19,5 +19,25 @@ export async function requireAdmin(request, env, allowedRoles = ['admin']) {
     return { ok: false, response: jsonError('无管理员权限', 403) };
   }
 
+  if (!payload.userId || !env.mlttcd) {
+    return { ok: false, response: jsonError('登录已失效', 401) };
+  }
+
+  try {
+    const user = await env.mlttcd.prepare('SELECT id, email, adm FROM USER WHERE id = ?')
+      .bind(payload.userId).first();
+    const role = String(user?.adm || '').trim().toLowerCase();
+    const currentRoles = role === 'adm' || role === 'admin'
+      ? ['admin']
+      : role === 'station'
+        ? ['admin', 'vehicle-review']
+        : [];
+    if (!user || user.email !== payload.email || !currentRoles.some((item) => allowedRoles.includes(item))) {
+      return { ok: false, response: jsonError('登录已失效或权限已变更', 401) };
+    }
+  } catch {
+    return { ok: false, response: jsonError('认证服务暂不可用', 503) };
+  }
+
   return { ok: true, payload };
 }

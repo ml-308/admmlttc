@@ -47,21 +47,21 @@ export async function onRequestPost({ request, env }) {
       return jsonFail('管理员账号或密码错误', 401);
     }
 
-    // ── 校验管理员角色 ────────────────────────────────────
-    const admValue = normalizeDatabaseRole(user.adm);
-    if (!ADMIN_ROLES.includes(admValue)) {
-      return jsonFail('该账号无管理员权限', 403);
-    }
-
     // ── 校验密码 ──────────────────────────────────────────
     const isPasswordValid = await verifyPassword(password, user.password);
     if (!isPasswordValid) {
       return jsonFail('管理员账号或密码错误', 401);
     }
 
+    // ── 校验管理员角色 ────────────────────────────────────
+    const admValue = normalizeDatabaseRole(user.adm);
+    if (!ADMIN_ROLES.includes(admValue)) {
+      return jsonFail('管理员账号或密码错误', 401);
+    }
+
     // ── 校验管理员令牌（宽松比较以兼容类型差异）───────────
     if (!user.TAK || user.TAK != String(adminToken).trim()) {
-      return jsonFail('管理员令牌错误', 403);
+      return jsonFail('管理员账号或密码错误', 401);
     }
 
     // ── 签发 JWT ──────────────────────────────────────────

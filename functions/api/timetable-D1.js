@@ -8,34 +8,20 @@
  *
  * 说明：本文件同时包含 GET 用的 KV 频率限制与查询参数校验工具。
  */
-import { verifyToken } from '../auth';
 import { json, jsonError } from '../_lib/response';
+import { requireAdmin } from '../_lib/auth-guard';
 
 export async function onRequestPost({ request, env }) {
-    // ─── 管理员鉴权：先于 request.json() 与任何 D1 查询 ──────────
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return jsonError('未授权', 401);
-    }
-
-    const token = authHeader.substring(7);
-    let payload;
-    try {
-        payload = await verifyToken(token, env.JWT_SECRET);
-    } catch {
-        return jsonError('登录已过期', 401);
-    }
-
-    if (!payload.role || payload.role !== 'admin') {
-        return jsonError('无管理员权限', 403);
-    }
+    const auth = await requireAdmin(request, env);
+    if (!auth.ok) return auth.response;
 
     const body = await request.json().catch(() => null);
     if (!body) {
         return jsonError('无效的请求数据', 400);
     }
 
-    const { id, city, way, start, end, special, time1, time2, etime, writetime, writer, pass } = body;
+    const { id, city, way, start, end, special, time1, time2, etime } = body;
+    const writetime = new Date().toISOString();
 
     // 管理员站点只负责「更新」已有时刻表，必须携带 ID
     if (!id) {
@@ -44,12 +30,9 @@ export async function onRequestPost({ request, env }) {
 
     // ─── 更新模式 ──────────────────────────
     if (id) {
-        if (!writer || typeof writer !== 'string' || writer.trim().length === 0) {
-            return jsonError('作者不能为空', 400);
-        }
-        if (!writetime || typeof writetime !== 'string' || writetime.trim().length === 0) {
-            return jsonError('写入时间不能为空', 400);
-        }
+        const owner = await env.mlttcd.prepare('SELECT WRITER FROM TIMETABLE WHERE ID = ?').bind(id).first();
+        if (!owner) return jsonError('记录不存在', 404);
+        const writer = owner.WRITER;
 
         // 动态构建 UPDATE SET 子句
         const sets = [];
@@ -87,23 +70,8 @@ export async function onRequestPost({ request, env }) {
             sets.push('STARTTIME = ?');
             params.push(etime.trim());
         }
-        if (pass !== undefined && pass !== null) {
-            const passVal = Number(pass);
-            if (passVal === 0 || passVal === 1) {
-                sets.push('PASS = ?');
-                params.push(passVal);
-            }
-        }
-
-        // ─── 被驳回后重新提交：清除驳回标记（不改动 SPECIAL）────
-        const existingRow = await env.mlttcd.prepare(
-            'SELECT BACK FROM TIMETABLE WHERE ID = ?'
-        ).bind(id).first();
-        // BACK 非 0/空即视为存在驳回标记（含历史文本值）；重新提交后清除，重新进入待审核队列
-        if (existingRow && existingRow.BACK !== null && existingRow.BACK !== undefined
-            && existingRow.BACK !== 0 && existingRow.BACK !== '0' && existingRow.BACK !== '') {
-            sets.push('BACK = 0');
-        }
+        sets.push('PASS = 0', 'BACK = 0', 'PASSER = ?');
+        params.push(auth.payload.email || '管理员');
 
         if (sets.length === 0) {
             return jsonError('没有提供需要更新的字段', 400);
@@ -158,23 +126,8 @@ function validateSearchParam(value, maxLen) {
 
 //Get
 export async function onRequestGet({request,env}){
-    // ─── 管理员鉴权：先于限流与任何 D1 查询 ────────────────
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return jsonError('未授权', 401);
-    }
-
-    const token = authHeader.substring(7);
-    let payload;
-    try {
-        payload = await verifyToken(token, env.JWT_SECRET);
-    } catch {
-        return jsonError('登录已过期', 401);
-    }
-
-    if (!payload.role || payload.role !== 'admin') {
-        return jsonError('无管理员权限', 403);
-    }
+    const auth = await requireAdmin(request, env);
+    if (!auth.ok) return auth.response;
 
     try {
         // 不再做 KV 限流：本接口是纯读（管理端查看详情），而 KV 免费额度「写」只有 1000/天，
@@ -194,7 +147,8 @@ export async function onRequestGet({request,env}){
             console.log("按 ID 查询");
             try {
                 const row = await env.mlttcd.prepare(
-                    `SELECT t.*, u.NAME as WRITER_NAME
+                    `SELECT t.ID, t.CITY, t.WAY, t.START, t."END", t.SPECIAL, t.TIMEONE, t.TIMETWO, t.STARTTIME,
+                            t.WRITER, t.WRITETIME, t.PASSER, t.PASS, t.BACK, u.NAME as WRITER_NAME
                      FROM TIMETABLE t
                      LEFT JOIN USER u ON u.EMAIL = t.WRITER
                      WHERE t.ID = ?`
@@ -213,11 +167,8 @@ export async function onRequestGet({request,env}){
 
         return json({ success: false, message: '缺少 id 参数' }, 400);
     } catch (err) {
-        return json({
-            error: '服务器内部错误',
-            debug: err.stack,        // 保留调试信息，定位其他潜在问题后建议移除
-            message: err.message
-        }, 500);
+        console.error('管理员时刻表查询失败:', err);
+        return jsonError('服务器内部错误', 500);
     }
 }
 

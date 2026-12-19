@@ -13,7 +13,7 @@
  */
 
 /** JSON 响应默认头 */
-export const JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json' });
+export const JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
 
 /**
  * 构造 JSON 响应。

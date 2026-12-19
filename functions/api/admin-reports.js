@@ -166,32 +166,37 @@ export async function onRequestPost({ request, env }) {
     //     与 functions/api/admin.js 的「通过 / 驳回」语句逐字一致：
     //       通过 → restore（恢复上线）：PASS = 1, PASSER = ?, BACK = 0
     //       驳回 → return（返还写入者）：PASS = 0, BACK = 1, PASSER = ?
-    const timetableSql = action === 'restore'
-      ? `UPDATE TIMETABLE SET PASS = 1, PASSER = ?, BACK = 0
-         WHERE ID = ?`
-      : `UPDATE TIMETABLE SET PASS = 0, BACK = 1, PASSER = ?
-         WHERE ID = ?`;
-
-    // ── 6. 关闭报告：按 TID 把该时刻表的其它待处理报告一并置为已处理 ──
-    //     （避免同一条时刻表被反复处置）
+    // ── 5. 关闭报告：仅在关联时刻表存在且目标报告仍待处理时执行 ──
     const reportSql = `UPDATE TIMETABLE_REPORT
        SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLUTION = ?, RESOLVENOTE = ?
-       WHERE TID = ? AND STATUS = 'open'`;
+       WHERE TID = ? AND STATUS = 'open'
+         AND EXISTS (SELECT 1 FROM TIMETABLE_REPORT WHERE ID = ? AND TID = ? AND STATUS = 'open')
+         AND EXISTS (SELECT 1 FROM TIMETABLE WHERE ID = ?)`;
 
-    // ── 7. 两条 UPDATE 放进同一批（D1 batch，原子性更好）──
-    const [timetableResult, reportResult] = await env.mlttcd.batch([
-      env.mlttcd.prepare(timetableSql).bind(adminEmail, report.TID),
-      env.mlttcd.prepare(reportSql).bind(adminEmail, resolvedTime, resolution, note, report.TID)
+    const timetableSql = action === 'restore'
+      ? `UPDATE TIMETABLE SET PASS = 1, PASSER = ?, BACK = 0
+         WHERE ID = ? AND EXISTS (
+           SELECT 1 FROM TIMETABLE_REPORT
+           WHERE ID = ? AND TID = ? AND STATUS = 'resolved' AND RESOLVEDBY = ? AND RESOLVEDTIME = ?
+         )`
+      : `UPDATE TIMETABLE SET PASS = 0, BACK = 1, PASSER = ?
+         WHERE ID = ? AND EXISTS (
+           SELECT 1 FROM TIMETABLE_REPORT
+           WHERE ID = ? AND TID = ? AND STATUS = 'resolved' AND RESOLVEDBY = ? AND RESOLVEDTIME = ?
+         )`;
+
+    // D1 batch 顺序执行且整体原子：报告关闭先验证时刻表存在，时刻表更新再验证
+    // 本次请求写入的报告状态、处理人和时间，避免零行更新导致报告与时刻表单边改变。
+    const [reportResult, timetableResult] = await env.mlttcd.batch([
+      env.mlttcd.prepare(reportSql).bind(adminEmail, resolvedTime, resolution, note, report.TID, reportId, report.TID, report.TID),
+      env.mlttcd.prepare(timetableSql).bind(adminEmail, report.TID, reportId, report.TID, adminEmail, resolvedTime)
     ]);
-
-    if (!timetableResult || !timetableResult.meta || timetableResult.meta.changes === 0) {
-      // 时刻表可能已被写入者撤销（Remove）：报告仍照常关闭，避免管理页残留无法处理的条目
-      console.warn('处置报告时未命中时刻表记录，TID =', report.TID);
-    }
 
     const resolved = (reportResult && reportResult.meta && typeof reportResult.meta.changes === 'number')
       ? reportResult.meta.changes
       : 0;
+
+    if (resolved === 0 || !timetableResult?.meta || timetableResult.meta.changes === 0) return jsonError('报告已被处理或时刻表不存在', 409);
 
     return json({ success: true, resolved }, 200);
   } catch (err) {

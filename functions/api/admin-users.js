@@ -19,12 +19,16 @@ export async function onRequestGet({ request, env }) {
     const auth = await requireAdmin(request, env);
     if (!auth.ok) return auth.response;
 
-    // ── 查询所有用户 ──────────────────────────────────────
-    const { results } = await env.mlttcd.prepare(
-      'SELECT id, NAME, email, adm FROM USER ORDER BY id ASC'
-    ).all();
+    const url = new URL(request.url);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '20', 10) || 20));
+    const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0);
 
-    return json({ success: true, users: results }, 200);
+    // ── 分页查询用户 ──────────────────────────────────────
+    const { results } = await env.mlttcd.prepare(
+      'SELECT id, NAME, adm FROM USER ORDER BY id ASC LIMIT ? OFFSET ?'
+    ).bind(limit, offset).all();
+
+    return json({ success: true, users: results, limit, offset, hasMore: results.length === limit }, 200);
   } catch (err) {
     console.error('查询用户列表错误:', err);
     return jsonError('服务器内部错误', 500);

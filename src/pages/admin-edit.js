@@ -131,25 +131,25 @@ function msgout(input, test, msg, judgeVal) {
   if (judgeVal == 1) {
     input.style.borderColor = '#1eff01';
     test.style.color = '#1eff01';
-    test.innerHTML = msg;
+    test.textContent = msg;
     test.style.display = 'block';
   }
   if (judgeVal == 0) {
     input.style.borderColor = '#ff0000';
     test.style.color = '#ff0000';
-    test.innerHTML = msg;
+    test.textContent = msg;
     test.style.display = 'block';
   }
   if (judgeVal == 2) {
     input.style.borderColor = '#8881';
     test.style.color = 'var(--text-secondary)';
-    test.innerHTML = msg;
+    test.textContent = msg;
     test.style.display = 'none';
   }
   if (judgeVal == 3) {
     input.style.borderColor = '#f3f30e';
     test.style.color = '#f3f30e';
-    test.innerHTML = msg;
+    test.textContent = msg;
   }
 }
 
@@ -535,8 +535,6 @@ async function submitEdit() {
   // 构造提交数据：修改后需重新审核
   const postData = {
     id: originalData.ID,
-    writer: adminEmail,
-    writetime: writetime,
     pass: 0,
     ...changes
   };
