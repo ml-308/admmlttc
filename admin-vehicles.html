@@ -26,6 +26,7 @@
     <hcw-article>
         <p id="accessStatus" role="status" class="detail-loading hidden" tabindex="-1"></p>
         <a id="loginLink" href="/index.html" class="hidden">重新登录</a>
+
         <div id="reviewEntrance">
             <div class="menu-bar">
                 <hcw-button id="startReviewBtn" primary flat class="btn-min-2xl" disabled>审核车辆</hcw-button>
@@ -33,9 +34,10 @@
             <hcw-card class="mt-lg">
                 <hcw-card-title class="card-title-row">
                     <span class="text-success">已审核车辆</span>
-                    <span id="reviewedCount" class="meta-count"></span>
+                    <span id="reviewedCount" class="meta-count">0 条</span>
                 </hcw-card-title>
-                <p id="reviewedStatus" class="vehicle-status" role="status">正在加载已审核车辆…</p>
+                <div id="reviewedLoading" class="state-loading-lg">加载中...</div>
+                <div id="reviewedEmpty" class="hidden state-loading-lg">暂无已审核车辆</div>
                 <div id="reviewedList" class="result-area result-list result-list--grid mt-sm"></div>
                 <div class="vehicle-pagination">
                     <hcw-button id="moreReviewedBtn" flat class="hidden">加载更多</hcw-button>
@@ -43,13 +45,14 @@
                 </div>
             </hcw-card>
         </div>
+
         <div id="reviewWorkArea" class="hidden">
-            <div class="menu-bar">
-                <hcw-button id="reviewBackBtn" flat class="btn-min-md">返回审核首页</hcw-button>
+            <div id="reviewLoading" class="detail-loading">加载中...</div>
+            <div id="reviewEmpty" class="detail-loading hidden">
+                <p id="reviewEmptyText">暂无待审核车辆</p>
+                <hcw-button id="reviewBackBtn" primary flat class="btn-min-xl mt-md">返回</hcw-button>
             </div>
-            <p id="queueStatus" class="vehicle-status" role="status" tabindex="-1"></p>
-            <hcw-button id="retryPendingBtn" flat class="hidden">重试</hcw-button>
-            <div id="reviewCard" class="vehicle-grid hidden"></div>
+            <div id="reviewCard" class="hidden"></div>
         </div>
     </hcw-article>
 

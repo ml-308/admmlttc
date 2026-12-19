@@ -45,6 +45,20 @@ async function route(request, env) {
   if (!canReviewVehicles(user.adm)) return jsonError('当前账号无车辆审核权限', 403);
 
   if (method === 'GET') {
+    // 单条详情（审核页的已审核卡片进入详情页）：?id=<12 位车辆 ID>，不限制 PASS 状态。
+    const detailId = url.searchParams.get('id');
+    if (detailId !== null) {
+      if (!ID_PATTERN.test(detailId)) return jsonError('车辆 ID 应为 12 位数字', 400);
+      const row = await db.prepare(`SELECT ${COLUMNS}, v.PASS AS pass, v.PASSER AS passer, v.PASSTIME AS passTime,
+            p.NAME AS passerName
+          FROM VEHICLE v
+          LEFT JOIN USER u ON u.id = v.WRITER
+          LEFT JOIN USER p ON p.id = v.PASSER
+          WHERE v.ID = ?`).bind(detailId).first();
+      if (!row) return jsonError('车辆不存在', 404);
+      return json({ success: true, data: row });
+    }
+
     const after = url.searchParams.get('after');
     if (after !== null && !ID_PATTERN.test(after)) return jsonError('分页游标格式不正确', 400);
     const scope = url.searchParams.get('scope') ?? 'pending';

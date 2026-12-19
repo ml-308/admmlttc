@@ -9,6 +9,9 @@ import { hashPassword } from '../functions/_lib/password.js';
 import { signToken, verifyToken } from '../functions/auth.js';
 import { getRoleInfo } from '../src/utils/role.js';
 import { ADMIN_LOGIN_PAGE } from '../src/core/auth.js';
+import {
+  VEHICLE_FIELD_GROUPS, VEHICLE_META_FIELDS, VEHICLE_REVIEW_FIELDS,
+} from '../src/utils/vehicle-display.js';
 
 // Run with Node 22.13+ and the path to the shared 0001_vehicle.sql migration.
 const migration = process.env.VEHICLE_MIGRATION;
@@ -98,6 +101,23 @@ test('admin login and role labels use the stored roles, with password and TAK re
   }
 });
 
+test('vehicle display groups cover all fields shown in review and detail views', () => {
+  const grouped = VEHICLE_FIELD_GROUPS.flatMap(group => group.fields.map(([key]) => key));
+  assert.equal(new Set(grouped).size, grouped.length);
+  const meta = VEHICLE_META_FIELDS.map(([key]) => key);
+  assert.deepEqual(meta, ['writerLabel', 'writeTime']);
+  assert.deepEqual(VEHICLE_REVIEW_FIELDS.map(([key]) => key), ['statusText', 'passerLabel', 'passTime']);
+
+  const displayed = [...grouped, ...meta];
+  const expected = [
+    'id', 'selfNo', 'company', 'branch', 'model', 'operationStatus', 'fuelType', 'vin', 'factoryNo',
+    'vehicleType', 'plate', 'plateRegion', 'platePrefix', 'plateSuffix', 'engine', 'motor', 'battery',
+    'transmission', 'axle', 'chassis', 'tire', 'suspension', 'step', 'airConditioner', 'door',
+    'factoryDate', 'onlineDate', 'scrapDate', 'remark', 'writerLabel', 'writeTime',
+  ];
+  assert.deepEqual([...displayed].sort(), [...expected].sort());
+});
+
 test('queue pages are pending-only, ordered, complete, and scoped to live DB roles', async () => {
   const first = await call(tokens.get(1));
   assert.equal(first.status, 200);
@@ -129,6 +149,31 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
     reviewedBody.items.map(item => [item.id, item.pass, item.passer, item.passerName, item.writerName]),
     [[vehicleId(3), -1, 1, 'user1', 'user4'], [vehicleId(2), 1, 1, 'user1', 'user4']],
   );
+});
+
+test('vehicle detail endpoint returns any status with submitter and reviewer names', async () => {
+  const pending = await call(tokens.get(1), { query: `?id=${vehicleId(1)}` });
+  assert.equal(pending.status, 200);
+  const pendingBody = await pending.json();
+  assert.equal(pendingBody.success, true);
+  assert.equal(pendingBody.data.id, vehicleId(1));
+  assert.equal(pendingBody.data.pass, 0);
+  assert.equal(pendingBody.data.writer, 4);
+  assert.equal(pendingBody.data.writerName, 'user4');
+  assert.equal(pendingBody.data.passer, null);
+  assert.equal(pendingBody.data.passerName, null);
+  assert.equal(Object.keys(pendingBody.data).length, 36);
+
+  const rejected = await call(tokens.get(3), { query: `?id=${vehicleId(3)}` });
+  assert.equal(rejected.status, 200);
+  const rejectedBody = await rejected.json();
+  assert.equal(rejectedBody.data.pass, -1);
+  assert.equal(rejectedBody.data.passer, 1);
+  assert.equal(rejectedBody.data.passerName, 'user1');
+
+  assert.equal((await call(tokens.get(1), { query: '?id=123' })).status, 400);
+  assert.equal((await call(tokens.get(1), { query: '?id=000000000000' })).status, 404);
+  assert.equal((await call(null, { query: `?id=${vehicleId(1)}` })).status, 401);
 });
 
 test('both methods deny unauthorized, missing users, and accounts whose role changed', async () => {

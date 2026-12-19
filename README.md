@@ -2,6 +2,13 @@
 
 MLTTC 管理员站点（Cloudflare Pages + D1 + KV）。
 
+## 1.7.4 追加更新：车辆审核对齐时刻表
+
+- 已审核车辆改为与已审核时刻表一致的可点击卡片：点击进入 `admin-vehicle-detail.html?id=...` 独立详情页，展示全部车辆字段、审核状态、提交人/审核人及时间，不再使用折叠面板展开。
+- 待审核车辆改为与时刻表一致的逐条审核流程：点击「审核车辆」进入审核区，全量车辆资料直接分组展示（无折叠）、显示「第 X 条 / 共 Y 条」，通过/驳回后自动进入下一条，结束后显示空态与「返回」按钮。
+- 通过/驳回统一使用顶部轻提示，不再弹出原生确认框；已审核列表同时显示已通过和已驳回状态。
+- 新增 `GET /api/admin-vehicles?id=<12位ID>` 单条详情接口；审核页与详情页共用 `src/utils/vehicle-display.js` 的字段分组与渲染函数，确保两处数据显示一致。
+
 ## 1.7.4 修复
 
 - 统一未登录/退出后的跳转地址为 `/index.html`，修复部分管理页跳转到不存在的 `/admin-login.html` 的问题。
@@ -31,9 +38,9 @@ functions/      Pages Functions（后端）
 src/            前端脚本
   auth-header.js      主题与强调色
   core/auth.js        管理端会话与 JWT
-  utils/              toast（轻提示）、role（身份文案）
+  utils/              toast（轻提示）、role（身份文案）、vehicle-display（车辆字段分组与渲染）
   pages/              各页面脚本（admin / admin-users / admin-review / admin-detail /
-                      admin-edit / admin-reports / admin-vehicles）
+                      admin-edit / admin-reports / admin-vehicles / admin-vehicle-detail）
 style/          样式：main / index / timetable / timetable-detail / admin-vehicles
 lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
 lib/vehicle-review.mjs  车辆审核角色与权限判断
@@ -58,12 +65,14 @@ _headers        Cloudflare Pages 静态响应头
 - 公共实现：`functions/_lib/rate-limit.js`；未绑定 KV 或 KV 异常时**自动放行**，保证站点可用性。
 - `GET /api/timetable-D1?id=` 已不再单独做 KV 限流；读请求的滥用交由 Cloudflare WAF / 速率限制处理。
 
-## 车辆审核（v1.6.2，v1.7.4 修复）
+## 车辆审核（v1.6.2，v1.7.4 对齐时刻表）
 
 管理首页的「车辆审核」可查看待审核车辆资料，支持通过发布与驳回。管理员（`USER.adm` 为 `adm`）和站长（`STATION`）均可查看待审与已审核车辆，并通过或驳回待审记录。管理站的 `mlttcd` 绑定使用主站的 D1 数据库及 `VEHICLE` 表。
 
+- 车辆审核页（`admin-vehicles.html`）与时刻表审核页保持同一套模式：入口为「审核车辆」按钮 + 已审核卡片网格；已审核卡片点击进入 `admin-vehicle-detail.html`；待审核区逐条展示全量资料，通过/驳回后进入下一条。
 - `GET /api/admin-vehicles` 返回 `{ items, next }`。用 `after` 传入上页返回的 12 位游标继续读取；`scope` 取 `pending`（默认，待审核）或 `reviewed`（已审核，含 `PASS=1` 已通过与 `PASS=-1` 已驳回）。
-- 列表通过 `USER` 表关联返回 `writerName`，已审核列表另返回 `passerName` 与 `pass`，页面显示名称并在无名称时回退到用户 ID。
+- `GET /api/admin-vehicles?id=<12位车辆ID>` 返回单条车辆详情 `{ success: true, data }`，不限制 `PASS` 状态，供车辆详情页使用。
+- 列表与详情通过 `USER` 表关联返回 `writerName`，已审核记录另返回 `passerName` 与 `pass`，页面显示名称并在无名称时回退到用户 ID。
 - `PATCH /api/admin-vehicles` 接受 `{ id, decision }`，其中 `decision` 为 `approve` 或 `reject`。记录已处理或不存在时返回 `409`。
 - 两种请求均使用管理站 Bearer 令牌，审核写入需要同源 JSON 请求。
 
@@ -90,4 +99,4 @@ _headers        Cloudflare Pages 静态响应头
 VEHICLE_MIGRATION=../mlttc/migrations/information/0001_vehicle.sql node --test tests/admin-vehicles.test.mjs
 ```
 
-覆盖登录与角色、待审核分页、鉴权与角色变更、同源/Content-Type/方法校验、通过/驳回与冲突、已审核列表包含驳回记录及提交人/审核人名称。
+覆盖登录与角色、待审核分页、单条详情接口、字段分组完整性、鉴权与角色变更、同源/Content-Type/方法校验、通过/驳回与冲突、已审核列表包含驳回记录及提交人/审核人名称。

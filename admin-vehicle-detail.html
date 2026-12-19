@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>管理员 - 车辆详情</title>
+    <link rel="stylesheet" href="/style/timetable.css">
+    <link rel="stylesheet" href="/style/timetable-detail.css">
+    <link rel="stylesheet" href="/style/admin-vehicles.css">
+    <script src="/lib/ui/init.mjs" type="module"></script>
+    <script src="/src/auth-header.js" type="module"></script>
+</head>
+
+<body>
+    <hcw-body-header>
+        <hcw-button flat fill class="btn-min-md" id="back-btn">返回车辆审核</hcw-button>
+        <div class="logo-area">
+            <div class="logo-text">MLTTC - 车辆详情</div>
+        </div>
+        <p hidden-on-mobile class="header-note">管理员面板</p>
+        <div id="headerAuthArea">
+            <hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
+            <span class="header-email" id="adminEmailDisplay"></span>
+        </div>
+    </hcw-body-header>
+
+    <hcw-article>
+        <div id="detail-loading" class="detail-loading">
+            <p>加载中...</p>
+        </div>
+        <div id="detail-error" class="detail-error hidden">
+            <p id="detail-error-text">无法加载车辆详情</p>
+            <hcw-button id="detail-retry-btn" primary flat class="btn-min-lg">重试</hcw-button>
+        </div>
+        <div id="detail-content" class="detail-content hidden">
+            <div class="detail-header">
+                <h2 id="detail-title" class="detail-title"></h2>
+                <div class="vehicle-detail-heading">
+                    <span id="detail-status" class="vehicle-status-badge"></span>
+                    <span id="detail-id" class="detail-id"></span>
+                </div>
+            </div>
+            <div id="detail-sections"></div>
+            <div id="detail-meta" class="detail-card detail-meta-card"></div>
+            <div class="btn-group detail-actions">
+                <hcw-button id="detail-back-btn" flat class="btn-min-xl">返回车辆审核</hcw-button>
+            </div>
+        </div>
+    </hcw-article>
+
+    <hcw-body-footer></hcw-body-footer>
+
+    <script src="/src/pages/admin-vehicle-detail.js" type="module"></script>
+</body>
+
+</html>

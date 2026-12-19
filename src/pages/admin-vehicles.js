@@ -1,77 +1,59 @@
 import { clearAdminSession, getAdminEmail, getAdminToken, requireAdminSession } from '../core/auth.js';
 import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
+import { showMessage } from '../utils/toast.js';
+import {
+  VEHICLE_META_FIELDS, appendVehicleSections, createMetaRow, element,
+  vehicleStatus, vehicleTitle, vehicleView,
+} from '../utils/vehicle-display.js';
 
 const endpoint = '/api/admin-vehicles';
-const primaryFields = [
-  ['id', '车辆 ID'], ['selfNo', '自编号'], ['company', '公司'], ['branch', '分公司 / 车队'],
-  ['model', '车型'], ['vehicleType', '车辆类型'], ['operationStatus', '运营状态'], ['fuelType', '燃料类型'],
-  ['plate', '车牌号'], ['plateRegion', '车牌地区'], ['vin', 'VIN 码'], ['factoryNo', '出厂编号'],
-];
-const detailFields = [
-  ['platePrefix', '车牌前缀'], ['plateSuffix', '车牌后缀'], ['engine', '发动机'], ['motor', '电机'],
-  ['battery', '电池'], ['transmission', '变速器'], ['axle', '车桥'], ['chassis', '底盘'],
-  ['tire', '轮胎'], ['suspension', '悬挂'], ['step', '踏步'], ['airConditioner', '空调'],
-  ['door', '车门'], ['factoryDate', '出厂日期'], ['onlineDate', '上线日期'], ['scrapDate', '报废日期'],
-  ['writerLabel', '提交人'], ['writeTime', '提交时间'], ['remark', '备注', true],
-];
-const plateRegions = new Map([['mainland', '中国大陆'], ['hk', '中国香港']]);
 const idPattern = /^\d{12}$/;
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
+/** 已审核车辆卡片：点击进入车辆详情页，结构与已审核时刻表卡片一致。 */
+function createReviewedCard(item) {
+  const view = vehicleView(item);
+  const status = vehicleStatus(item);
+  const card = element('div', null, 'result-item');
+  card.dataset.id = item.id ?? '';
 
-function fields(item, definitions) {
-  const list = element('dl', null, 'detail-info-grid');
-  for (const [key, label, wide] of definitions) {
-    const raw = item[key];
-    const value = key === 'plateRegion' ? (plateRegions.get(raw) ?? raw) : raw;
-    const field = element('div', null, `detail-info-item${wide ? ' full-width' : ''}`);
-    field.append(element('dt', label, 'detail-label'), element('dd', value ?? '—', 'detail-value'));
-    list.append(field);
-  }
-  return list;
-}
-
-function titleFor(item) {
-  return [item.company, item.model].filter(Boolean).join(' · ') || '车辆资料';
-}
-
-function personLabel(name, id) {
-  const text = typeof name === 'string' ? name.trim() : '';
-  if (text && id != null) return `${text}（ID ${id}）`;
-  if (text) return text;
-  return id != null ? `ID ${id}` : '—';
-}
-
-/** 给审核卡片补充提交人/审核人的可读名称，接口只返回 ID 时仍回退到 ID。 */
-function reviewView(item) {
-  return {
-    ...item,
-    writerLabel: personLabel(item.writerName, item.writer),
-    passerLabel: personLabel(item.passerName, item.passer),
-  };
-}
-
-function reviewedCard(item) {
-  const view = reviewView(item);
-  const approved = item.pass === 1;
-  const card = element('details', null, 'result-card vehicle-reviewed');
-  const summary = element('summary');
-  const summaryRow = element('div', null, 'vehicle-reviewed-summary');
-  summaryRow.append(
-    element('span', titleFor(view), 'vehicle-reviewed-title'),
-    element('span', approved ? '已通过' : '已驳回',
-      'vehicle-status-badge vehicle-status-badge--' + (approved ? 'approved' : 'rejected')),
-    element('span', [view.id, view.selfNo, view.plate].filter(Boolean).join(' · '), 'detail-label'),
+  const header = element('div', null, 'result-item-header');
+  const heading = element('div', null, 'vehicle-card-heading');
+  heading.append(
+    element('span', vehicleTitle(view), 'result-item-route'),
+    element('span', status.text, `vehicle-status-badge vehicle-status-badge--${status.key}`),
   );
-  summary.append(summaryRow);
-  card.append(summary, fields(view, [
-    ...primaryFields, ...detailFields, ['passerLabel', '审核人'], ['passTime', '审核时间'],
-  ]));
+  header.append(element('span', `#${item.id ?? ''}`, 'result-item-id'), heading);
+
+  const body = element('div', null, 'result-item-body');
+  const summary = element('div', null, 'result-item-stations');
+  const addField = (label, value) => {
+    summary.append(element('span', label, 'station-label'), element('span', value || '?', 'station-name'));
+  };
+  addField('自编号', view.selfNo);
+  addField('车牌', view.plate);
+  addField('VIN', view.vin);
+  body.append(summary);
+
+  if (view.remark && view.remark !== '无') {
+    body.append(element('div', view.remark, 'result-item-note'));
+  }
+
+  const meta = element('div', null, 'result-item-meta');
+  for (const text of [
+    `提交: ${view.writerLabel}`,
+    `写入: ${view.writeTime || '未知'}`,
+    `审核: ${status.text}`,
+    `审核人: ${view.passerLabel}`,
+    `审核时间: ${view.passTime || '—'}`,
+  ]) {
+    meta.append(element('span', text));
+  }
+  body.append(meta);
+
+  card.append(header, body);
+  card.addEventListener('click', () => {
+    window.location.href = `/admin-vehicle-detail.html?id=${encodeURIComponent(item.id)}`;
+  });
   return card;
 }
 
@@ -80,26 +62,33 @@ if (session) setup(session);
 
 function setup(session) {
   const byId = id => document.getElementById(id);
+
   const entrance = byId('reviewEntrance');
   const work = byId('reviewWorkArea');
   const access = byId('accessStatus');
   const login = byId('loginLink');
   const start = byId('startReviewBtn');
-  const back = byId('reviewBackBtn');
+  const reviewBackBtn = byId('reviewBackBtn');
+  const reviewLoading = byId('reviewLoading');
+  const reviewEmpty = byId('reviewEmpty');
+  const reviewEmptyText = byId('reviewEmptyText');
+  const reviewCard = byId('reviewCard');
+
   const reviewedList = byId('reviewedList');
-  const reviewedStatus = byId('reviewedStatus');
+  const reviewedLoading = byId('reviewedLoading');
+  const reviewedEmpty = byId('reviewedEmpty');
   const reviewedCount = byId('reviewedCount');
   const reviewedMore = byId('moreReviewedBtn');
   const reviewedRetry = byId('retryReviewedBtn');
-  const queueStatus = byId('queueStatus');
-  const pendingRetry = byId('retryPendingBtn');
-  const cardSlot = byId('reviewCard');
+
   let busy = false;
   let locked = false;
   let reviewedNext = null;
-  let pendingNext = null;
-  let queue = [];
-  let processed = 0;
+  let reviewQueue = [];
+  let reviewIndex = 0;
+  let processing = false;
+  let approveBtn = null;
+  let rejectBtn = null;
 
   const show = (node, visible) => node.classList.toggle('hidden', !visible);
   const disable = (node, disabled) => node.toggleAttribute('disabled', disabled);
@@ -122,9 +111,12 @@ function setup(session) {
     }) : { status: 401 };
     if (response.status !== 401 && response.status !== 403) return response;
     locked = true;
-    queue = [];
+    reviewQueue = [];
+    reviewIndex = 0;
+    processing = false;
+    reviewedNext = null;
     reviewedList.replaceChildren();
-    cardSlot.replaceChildren();
+    reviewCard.replaceChildren();
     show(entrance, false);
     show(work, false);
     show(access, true);
@@ -153,20 +145,26 @@ function setup(session) {
     disable(start, true);
     disable(reviewedMore, true);
     show(reviewedRetry, false);
-    reviewedStatus.textContent = '正在加载已审核车辆…';
+    if (!append) {
+      show(reviewedLoading, true);
+      reviewedLoading.textContent = '加载中...';
+      show(reviewedEmpty, false);
+    }
     try {
       const { items, next } = await page('reviewed', append ? reviewedNext : null);
       if (!append) reviewedList.replaceChildren();
-      const cards = items.map(reviewedCard);
-      reviewedList.append(...cards);
+      reviewedList.append(...items.map(createReviewedCard));
       reviewedNext = next;
       reviewedCount.textContent = `${next ? '已加载 ' : ''}${reviewedList.childElementCount} 条`;
-      reviewedStatus.textContent = reviewedList.childElementCount ? '' : '暂无已审核车辆。';
-      show(reviewedMore, !!next);
-      if (append) cards[0]?.querySelector('summary')?.focus();
+      show(reviewedLoading, false);
+      show(reviewedEmpty, reviewedList.childElementCount === 0);
+      if (reviewedList.childElementCount === 0) reviewedEmpty.textContent = '暂无已审核车辆';
+      show(reviewedMore, Boolean(next));
     } catch {
       if (!locked) {
-        reviewedStatus.textContent = '已审核车辆加载失败，请重试。';
+        show(reviewedLoading, true);
+        reviewedLoading.textContent = '加载失败，请重试';
+        show(reviewedEmpty, false);
         show(reviewedRetry, !append);
         show(reviewedMore, append);
       }
@@ -177,122 +175,162 @@ function setup(session) {
     }
   }
 
-  function renderPending(message = '') {
-    const item = queue[0];
-    if (!item) {
-      cardSlot.replaceChildren();
-      show(cardSlot, false);
-      queueStatus.textContent = message || (processed ? `已处理 ${processed} 条车辆，当前队列已完成。` : '暂无待审核车辆。');
-      queueStatus.focus();
-      return;
+  async function loadPendingQueue() {
+    const items = [];
+    let after = null;
+    for (;;) {
+      const pageData = await page('pending', after);
+      items.push(...pageData.items);
+      if (!pageData.next) break;
+      after = pageData.next;
     }
-    const view = reviewView(item);
+    return items;
+  }
+
+  function showEmpty(text) {
+    reviewLoading.classList.add('hidden');
+    reviewCard.classList.add('hidden');
+    reviewEmptyText.textContent = text;
+    reviewEmpty.classList.remove('hidden');
+  }
+
+  function setReviewButtonsDisabled(disabled) {
+    if (approveBtn) disable(approveBtn, disabled);
+    if (rejectBtn) disable(rejectBtn, disabled);
+  }
+
+  function createPendingCard(item) {
+    const view = vehicleView(item);
     const card = element('hcw-card');
-    const title = element('h2', titleFor(view), 'vehicle-review-title');
-    title.tabIndex = -1;
     const header = element('hcw-card-title', null, 'card-title-row');
-    const remaining = `${processed + 1} / ${processed + queue.length}${pendingNext ? '+' : ''}`;
-    header.append(title, element('span', remaining, 'meta-count'));
-    const extra = element('details', null, 'vehicle-review-details');
-    extra.append(element('summary', '更多车辆资料与提交信息'), fields(view, detailFields));
+    header.append(
+      element('span', vehicleTitle(view)),
+      element('span', `第 ${reviewIndex + 1} 条 / 共 ${reviewQueue.length} 条`, 'meta-count'),
+    );
+    card.append(header);
+
+    const sections = element('div', null, 'vehicle-sections mt-sm');
+    appendVehicleSections(sections, view);
+    card.append(sections);
+
+    const meta = element('div', null, 'mt-xl');
+    for (const [key, label] of VEHICLE_META_FIELDS) meta.append(createMetaRow(label, view[key]));
+    card.append(meta);
+
     const actions = element('div', null, 'review-actions');
-    for (const [decision, label] of [['approve', '通过'], ['reject', '驳回']]) {
-      const button = element('hcw-button', label, 'btn-min-lg');
-      button.setAttribute('flat', '');
-      if (decision === 'approve') button.setAttribute('primary', '');
-      else button.setAttribute('variant', 'danger');
-      button.addEventListener('click', () => decide(item, decision, label, button));
-      actions.append(button);
-    }
-    card.append(header, fields(view, primaryFields), extra, actions);
-    cardSlot.replaceChildren(card);
-    queueStatus.textContent = message;
-    show(cardSlot, true);
-    title.focus();
+    approveBtn = element('hcw-button', '通过', 'btn-min-lg');
+    approveBtn.setAttribute('flat', '');
+    approveBtn.setAttribute('primary', '');
+    rejectBtn = element('hcw-button', '驳回', 'btn-min-lg');
+    rejectBtn.setAttribute('flat', '');
+    rejectBtn.setAttribute('variant', 'danger');
+    approveBtn.addEventListener('click', () => decide('approve', approveBtn));
+    rejectBtn.addEventListener('click', () => decide('reject', rejectBtn));
+    actions.append(approveBtn, rejectBtn);
+    card.append(actions);
+    return card;
   }
 
-  async function loadPending(message = '') {
-    if (busy || locked) return;
-    busy = true;
-    disable(back, true);
-    show(cardSlot, false);
-    show(pendingRetry, false);
-    queueStatus.textContent = '正在加载待审核车辆…';
-    try {
-      const { items, next } = await page('pending', pendingNext);
-      queue = items;
-      pendingNext = next;
-      renderPending(items.length ? message : '');
-    } catch {
-      if (!locked) {
-        queueStatus.textContent = '待审核车辆加载失败，请重试。';
-        show(pendingRetry, true);
-        focusButton(pendingRetry);
-      }
-    } finally {
-      busy = false;
-      disable(back, false);
+  function showReviewItem() {
+    const item = reviewQueue[reviewIndex];
+    if (!item) return;
+    approveBtn = null;
+    rejectBtn = null;
+    reviewCard.replaceChildren(createPendingCard(item));
+    reviewLoading.classList.add('hidden');
+    reviewEmpty.classList.add('hidden');
+    reviewCard.classList.remove('hidden');
+  }
+
+  function nextReview() {
+    reviewIndex++;
+    processing = false;
+    if (reviewIndex >= reviewQueue.length) {
+      showEmpty('所有待审核车辆已处理完毕');
+    } else {
+      showReviewItem();
     }
   }
 
-  async function decide(item, decision, label, button) {
-    if (busy || locked || queue[0] !== item || !window.confirm(`确认${label}车辆 ${item.id}？`)) return;
-    busy = true;
-    disable(back, true);
-    const buttons = cardSlot.querySelectorAll('hcw-button');
-    buttons.forEach(node => disable(node, true));
-    queueStatus.textContent = `正在${label}车辆 ${item.id}…`;
-    let message;
+  async function decide(action, button) {
+    if (processing || locked) return;
+    const item = reviewQueue[reviewIndex];
+    if (!item) return;
+    processing = true;
+    setReviewButtonsDisabled(true);
     try {
       const response = await request(endpoint, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: item.id, decision }),
+        body: JSON.stringify({ id: item.id, decision: action }),
       });
-      if (response.ok) {
-        processed++;
-        message = `已${label}车辆 ${item.id}。`;
-      } else if (response.status === 409) {
-        message = `车辆 ${item.id} 已处理或已不存在。`;
-      } else if (!locked) {
-        queueStatus.textContent = `未能${label}车辆，请重试。`;
+      if (locked) return;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        showMessage(data.error || '操作失败', true);
+        processing = false;
+        setReviewButtonsDisabled(false);
+        focusButton(button);
+        return;
       }
+      showMessage(action === 'approve' ? '已通过' : '已驳回', false);
+      nextReview();
     } catch {
-      queueStatus.textContent = '网络连接失败，请重试。';
-    } finally {
-      busy = false;
-      disable(back, false);
-      buttons.forEach(node => disable(node, false));
-    }
-    if (locked) return;
-    if (!message) {
+      if (locked) return;
+      showMessage('网络错误', true);
+      processing = false;
+      setReviewButtonsDisabled(false);
       focusButton(button);
-      return;
     }
-    queue.shift();
-    if (!queue.length && pendingNext) await loadPending(message);
-    else renderPending(queue.length ? message : `${message} 当前队列已完成。`);
   }
 
-  start.addEventListener('click', () => {
+  start.addEventListener('click', async () => {
     if (busy || locked) return;
-    pendingNext = null;
-    queue = [];
-    processed = 0;
+    busy = true;
+    approveBtn = null;
+    rejectBtn = null;
+    processing = false;
     show(entrance, false);
     show(work, true);
-    void loadPending();
+    show(reviewCard, false);
+    show(reviewEmpty, false);
+    show(reviewLoading, true);
+    reviewLoading.textContent = '加载中...';
+    try {
+      const items = await loadPendingQueue();
+      if (locked) return;
+      if (items.length === 0) {
+        showEmpty('暂无待审核车辆');
+      } else {
+        reviewQueue = items;
+        reviewIndex = 0;
+        showReviewItem();
+      }
+    } catch {
+      if (!locked) {
+        reviewLoading.textContent = '加载失败，请重试';
+        showMessage('加载数据失败', true);
+      }
+    } finally {
+      busy = false;
+    }
   });
-  back.addEventListener('click', async () => {
+
+  reviewBackBtn.addEventListener('click', () => {
     if (busy || locked) return;
     show(work, false);
-    cardSlot.replaceChildren();
+    reviewCard.replaceChildren();
+    approveBtn = null;
+    rejectBtn = null;
+    reviewQueue = [];
+    reviewIndex = 0;
+    processing = false;
     show(entrance, true);
-    await loadReviewed();
-    if (!locked) focusButton(start);
+    void loadReviewed();
   });
+
   reviewedMore.addEventListener('click', () => loadReviewed(true));
   reviewedRetry.addEventListener('click', () => loadReviewed());
-  pendingRetry.addEventListener('click', () => loadPending());
+
   void loadReviewed();
 }
