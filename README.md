@@ -2,6 +2,15 @@
 
 MLTTC 管理员站点（Cloudflare Pages + D1 + KV）。
 
+## 1.7.4 修复
+
+- 统一未登录/退出后的跳转地址为 `/index.html`，修复部分管理页跳转到不存在的 `/admin-login.html` 的问题。
+- 车辆审核的已审核列表现在同时包含已通过（`PASS=1`）和已驳回（`PASS=-1`）记录，并在卡片上显示审核结果；提交人、审核人由接口关联 `USER` 表返回名称后展示。
+- 时刻表详情页增加「修改时刻表」入口，可直接进入 `admin-edit.html?id=...`。
+- 修复 `hcw-button` 在带有 `disabled` 属性时仍会触发点击监听的问题。
+- 清理未被引用的 `functions/_lib/request-auth.js` 与 `lib/ui/elementring.mjs`；`functions/auth.js` 中的 Cookie 辅助函数仍保留，当前登录流程只使用 `sessionStorage` + Bearer。
+- 对齐 README、限流注释和车辆审核测试（管理员登录失败统一返回 401）。
+
 ## 1.7.3 安全更新
 
 - 管理接口每次请求重新核对账号状态与数据库当前角色；管理员时刻表编辑从 D1 获取记录作者，并由服务端写入审核人和时间。
@@ -15,14 +24,22 @@ MLTTC 管理员站点（Cloudflare Pages + D1 + KV）。
 ```
 functions/      Pages Functions（后端）
   _middleware.js      全站请求限制中间件
-  _lib/               公共模块：response / password / request-auth / rate-limit
-  api/                接口：admin-login、admin、admin-users、admin-reports、profile、timetable-D1、test
+  auth.js             JWT 签发/校验（Cookie 辅助当前未启用）
+  _lib/               公共模块：auth-guard / response / password / rate-limit
+  api/                接口：admin-login、admin、admin-stats、admin-users、admin-reports、
+                      admin-vehicles、profile、timetable-D1、test
 src/            前端脚本
+  auth-header.js      主题与强调色
   core/auth.js        管理端会话与 JWT
   utils/              toast（轻提示）、role（身份文案）
-  pages/              各页面脚本（admin / admin-users / admin-review / admin-detail / admin-edit）
-style/          样式：main / index / timetable / timetable-detail
+  pages/              各页面脚本（admin / admin-users / admin-review / admin-detail /
+                      admin-edit / admin-reports / admin-vehicles）
+style/          样式：main / index / timetable / timetable-detail / admin-vehicles
 lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
+lib/vehicle-review.mjs  车辆审核角色与权限判断
+tests/          独立 Node 测试（admin-vehicles.test.mjs）
+asset/          静态图片资源
+_headers        Cloudflare Pages 静态响应头
 ```
 
 ## 请求限制（防请求过多）
@@ -32,33 +49,45 @@ lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
 
 | 范围 | 额度 |
 | --- | --- |
-| `/api/admin-login` | 5 分钟 10 次（防暴力破解） |
-| 其他 `/api/*` | 1 分钟 120 次 |
-| 页面导航（HTML 文档） | 1 分钟 120 次 |
-| 静态资源（css/js/图片/字体） | 不限制，避免每个资源请求都产生 KV 写入 |
+| `/api/admin-login` | 每 IP 5 分钟 10 次（防暴力破解，不分方法） |
+| 非静态资源的写方法（POST/PUT/DELETE/PATCH） | 每 IP 1 分钟 120 次 |
+| GET/HEAD/OPTIONS 读请求、HTML 页面导航 | 不限制，不消耗 KV |
+| 静态资源（css/js/图片/字体） | 不限制，不消耗 KV |
 
-- 另有接口级限流：`GET /api/timetable-D1?id=` 为 1 分钟 30 次。
-- 调整额度：修改 `functions/_middleware.js` 的 `pickLimit()`（或接口内的 `checkRateLimit()` 参数）。
+- 调整额度：修改 `functions/_middleware.js` 的 `pickLimit()`。
 - 公共实现：`functions/_lib/rate-limit.js`；未绑定 KV 或 KV 异常时**自动放行**，保证站点可用性。
+- `GET /api/timetable-D1?id=` 已不再单独做 KV 限流；读请求的滥用交由 Cloudflare WAF / 速率限制处理。
 
-## 车辆审核（v1.6.2）
+## 车辆审核（v1.6.2，v1.7.4 修复）
 
 管理首页的「车辆审核」可查看待审核车辆资料，支持通过发布与驳回。管理员（`USER.adm` 为 `adm`）和站长（`STATION`）均可查看待审与已审核车辆，并通过或驳回待审记录。管理站的 `mlttcd` 绑定使用主站的 D1 数据库及 `VEHICLE` 表。
 
-- `GET /api/admin-vehicles` 返回 `{ items, next }`。用 `after` 传入上页返回的 12 位游标继续读取。
+- `GET /api/admin-vehicles` 返回 `{ items, next }`。用 `after` 传入上页返回的 12 位游标继续读取；`scope` 取 `pending`（默认，待审核）或 `reviewed`（已审核，含 `PASS=1` 已通过与 `PASS=-1` 已驳回）。
+- 列表通过 `USER` 表关联返回 `writerName`，已审核列表另返回 `passerName` 与 `pass`，页面显示名称并在无名称时回退到用户 ID。
 - `PATCH /api/admin-vehicles` 接受 `{ id, decision }`，其中 `decision` 为 `approve` 或 `reject`。记录已处理或不存在时返回 `409`。
 - 两种请求均使用管理站 Bearer 令牌，审核写入需要同源 JSON 请求。
 
-## 错误报告（v1.4.0）
+## 错误报告（v1.4.0，v1.5.1 扩展处置）
 
 主站的时刻表详情页新增「错误报告」入口，用户提交的错误说明写入 D1 表 `TIMETABLE_REPORT`
 （建表 SQL 在**主站仓库** `functions/TIMETABLE_REPORT.sql`，需在 D1 控制台执行一次）。
-本仓库负责查看：
+本仓库负责查看与处置：
 
-- 接口：`GET /api/admin-reports?id=<时刻表ID>`，需 `Authorization: Bearer <管理员 JWT>` 且
-  `payload.role === 'admin'`；返回 `{ success, reports: [{ ID, EMAIL, CONTENT, STATUS, WRITETIME }] }`
-  （按 `WRITETIME` 倒序，最多 100 条）。
-- 页面：`admin-detail.html` 底部的「错误报告」卡片，逐条显示提交时间、报告人、内容与状态
-  （`open` 待处理 / `handled` 已处理）。没有报告时显示空态。
-- 若该表尚未创建，接口**不返回 500**，而是 200 + 空列表 + `note`，页面显示
+- 接口（均需 `Authorization: Bearer <管理员 JWT>` 且 JWT 的 `role === 'admin'`）：
+  - `GET /api/admin-reports?id=<时刻表ID>`：返回该条时刻表的报告，按 `WRITETIME` 倒序，最多 100 条。
+  - `GET /api/admin-reports?status=open|resolved|all`：列出全部报告（缺省 `all`，最多 200 条，联表返回城市、线路、写入者昵称等）。
+  - `POST /api/admin-reports`：接受 `{ reportId, action: 'restore' | 'return', note? }`，在同一个 D1 batch 内关闭该时刻表下的待处理报告并更新时刻表状态（恢复上线 / 返还写入者）；重复处置返回 `409`。
+- 页面：`admin-detail.html` 底部的「错误报告」卡片逐条显示提交时间、报告人、内容与状态
+  （`open` 待处理 / `handled` 已处理 / `resolved` 已处置）；`admin-reports.html` 集中按状态筛选并处置。
+- 若该表或 `RESOLVED*` 列尚未创建，GET 接口**不返回 500**，而是 200 + 空列表 + `note`，页面显示
   「暂无错误报告（错误报告查询失败…）」，避免整块页面报错。
+
+## 测试
+
+车辆审核测试使用 Node 22.13+ 内置的 `node:sqlite`，通过环境变量 `VEHICLE_MIGRATION` 指向主站仓库的 `migrations/information/0001_vehicle.sql`：
+
+```bash
+VEHICLE_MIGRATION=../mlttc/migrations/information/0001_vehicle.sql node --test tests/admin-vehicles.test.mjs
+```
+
+覆盖登录与角色、待审核分页、鉴权与角色变更、同源/Content-Type/方法校验、通过/驳回与冲突、已审核列表包含驳回记录及提交人/审核人名称。

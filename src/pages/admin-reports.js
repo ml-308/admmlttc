@@ -368,7 +368,7 @@ backBtn.addEventListener('click', () => window.location.href = '/admin.html');
 
 logoutBtn.addEventListener('click', () => {
   clearAdminSession();
-  window.location.href = '/admin-login.html';
+  window.location.href = '/index.html';
 });
 
 // ─── 初始加载：默认「待处理」 ────────────────

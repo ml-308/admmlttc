@@ -367,7 +367,7 @@ backBtn.addEventListener('click', () => window.location.href = '/admin.html');
 logoutBtn.addEventListener('click', () => {
   // 清理 admin_token / admin_email / admin_logged_in
   clearAdminSession();
-  window.location.href = '/admin-login.html';
+  window.location.href = '/index.html';
 });
 
 // ─── 初始加载：展示已审核时刻表 ──────────────

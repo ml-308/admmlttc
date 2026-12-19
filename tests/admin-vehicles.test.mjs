@@ -8,6 +8,7 @@ import { requireAdmin } from '../functions/_lib/auth-guard.js';
 import { hashPassword } from '../functions/_lib/password.js';
 import { signToken, verifyToken } from '../functions/auth.js';
 import { getRoleInfo } from '../src/utils/role.js';
+import { ADMIN_LOGIN_PAGE } from '../src/core/auth.js';
 
 // Run with Node 22.13+ and the path to the shared 0001_vehicle.sql migration.
 const migration = process.env.VEHICLE_MIGRATION;
@@ -87,8 +88,9 @@ for (const id of [1, 2, 3]) {
 
 test('admin login and role labels use the stored roles, with password and TAK required', async () => {
   assert.equal((await loginRequest(2, { password: 'wrong' })).status, 401);
-  assert.equal((await loginRequest(2, { adminToken: 'wrong' })).status, 403);
-  for (const id of [4, 5, 6]) assert.equal((await loginRequest(id)).status, 403);
+  assert.equal((await loginRequest(2, { adminToken: 'wrong' })).status, 401);
+  for (const id of [4, 5, 6]) assert.equal((await loginRequest(id)).status, 401);
+  assert.equal(ADMIN_LOGIN_PAGE, '/index.html');
   assert.equal((await requireAdmin(makeRequest(tokens.get(3)), env)).ok, true);
   for (const [role, label] of [['adm', '管理员'], [' AdM ', '管理员'], ['STATION', '站长'],
     ['user', '普通用户'], ['admin', '普通用户'], [null, '普通用户']]) {
@@ -105,9 +107,10 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
   assert.equal(items[0].vin, 'TESTVEHICLE000001');
   assert.equal(items[0].plate, '琼A12345');
   assert.equal(items[0].writer, 4);
+  assert.equal(items[0].writerName, 'user4');
   assert.equal(items[0].writeTime, '2026-01-01T00:00:00.000Z');
   assert.equal(items[0].remark, '<b>备注</b>');
-  assert.equal(Object.keys(items[0]).length, 31);
+  assert.equal(Object.keys(items[0]).length, 32);
   assert.equal(next, expected[19]);
   const second = await call(tokens.get(3), { query: `?after=${next}` });
   assert.equal(second.status, 200);
@@ -116,27 +119,37 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
   assert.equal(tail.next, null);
   assert.deepEqual(await (await call(tokens.get(1), { query: '?after=999999999999' })).json(), { items: [], next: null });
   assert.equal((await call(tokens.get(1), { query: '?after=123' })).status, 400);
+  assert.equal((await call(tokens.get(1), { query: '?scope=unknown' })).status, 400);
+
+  const reviewed = await call(tokens.get(3), { query: '?scope=reviewed' });
+  assert.equal(reviewed.status, 200);
+  const reviewedBody = await reviewed.json();
+  assert.equal(reviewedBody.next, null);
+  assert.deepEqual(
+    reviewedBody.items.map(item => [item.id, item.pass, item.passer, item.passerName, item.writerName]),
+    [[vehicleId(3), -1, 1, 'user1', 'user4'], [vehicleId(2), 1, 1, 'user1', 'user4']],
+  );
 });
 
-test('both methods deny unauthorized, missing users, and accounts downgraded to user', async () => {
+test('both methods deny unauthorized, missing users, and accounts whose role changed', async () => {
   const expired = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, -10);
   const noExpiry = await signToken({ role: 'admin', userId: 1 }, env.JWT_SECRET, null);
   const wrongSecret = await signToken({ role: 'admin', userId: 1 }, 'wrong secret');
   const wrongRole = await signToken({ role: 'user', userId: 1 }, env.JWT_SECRET);
   const missingUser = await signToken({ role: 'admin', userId: 999 }, env.JWT_SECRET);
-  const ordinaryUser = await signToken({ role: 'admin', userId: 4 }, env.JWT_SECRET);
-  const legacyRole = await signToken({ role: 'vehicle-review', userId: 5 }, env.JWT_SECRET);
+  const ordinaryUser = await signToken({ role: 'admin', userId: 4, email: '4@test.invalid' }, env.JWT_SECRET);
+  const legacyRole = await signToken({ role: 'vehicle-review', userId: 5, email: '5@test.invalid' }, env.JWT_SECRET);
   const invalidId = await signToken({ role: 'admin', userId: true }, env.JWT_SECRET);
   const checks = [[null, 401], [expired, 401], [noExpiry, 401], [wrongSecret, 401], [wrongRole, 403],
-    [invalidId, 401], [missingUser, 401], [ordinaryUser, 403], [legacyRole, 403]];
+    [invalidId, 401], [missingUser, 401], [ordinaryUser, 401], [legacyRole, 403]];
   for (const [token, code] of checks) {
     assert.equal((await call(token)).status, code);
     assert.equal((await decision(token, vehicleId(1), 'approve')).status, code);
   }
   sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run('user', 2);
   try {
-    assert.equal((await call(tokens.get(2))).status, 403);
-    assert.equal((await decision(tokens.get(2), vehicleId(1), 'approve')).status, 403);
+    assert.equal((await call(tokens.get(2))).status, 401);
+    assert.equal((await decision(tokens.get(2), vehicleId(1), 'approve')).status, 401);
   } finally {
     sql.prepare('UPDATE USER SET adm = ? WHERE id = ?').run(' AdM ', 2);
   }
@@ -183,5 +196,40 @@ test('approve and reject bind reviewer ID and ISO time, with one write per revie
   assert.equal(updateCalls, 6);
   const reviewed = await call(station, { query: '?scope=reviewed' });
   assert.equal(reviewed.status, 200);
-  assert.ok((await reviewed.json()).items.some(item => item.id === vehicleId(5) && item.passer === 3));
+  const reviewedItems = (await reviewed.json()).items;
+  assert.ok(reviewedItems.some(item =>
+    item.id === vehicleId(5) && item.pass === 1 && item.passer === 3 && item.passerName === 'user3'));
+  assert.ok(reviewedItems.some(item =>
+    item.id === vehicleId(4) && item.pass === -1 && item.passer === 3 && item.passerName === 'user3'));
+  assert.ok(reviewedItems.some(item =>
+    item.id === vehicleId(3) && item.pass === -1 && item.passer === 1 && item.passerName === 'user1'));
+  assert.ok(reviewedItems.every(item => item.pass === 1 || item.pass === -1));
+});
+
+test('both administrator and station accounts can review vehicles', async () => {
+  const admin = tokens.get(1);
+  const station = tokens.get(3);
+  for (const token of [admin, station]) {
+    assert.equal((await call(token)).status, 200);
+    assert.equal((await call(token, { query: '?scope=reviewed' })).status, 200);
+  }
+
+  assert.equal((await decision(admin, vehicleId(6), 'approve')).status, 200);
+  assert.equal((await decision(station, vehicleId(7), 'reject')).status, 200);
+
+  const state = sql.prepare('SELECT PASS, PASSER, PASSTIME FROM VEHICLE WHERE ID = ?');
+  const approved = state.get(vehicleId(6));
+  assert.equal(approved.PASS, 1);
+  assert.equal(approved.PASSER, 1);
+  assert.ok(approved.PASSTIME);
+  const rejected = state.get(vehicleId(7));
+  assert.equal(rejected.PASS, -1);
+  assert.equal(rejected.PASSER, 3);
+  assert.ok(rejected.PASSTIME);
+
+  const reviewed = await (await call(admin, { query: '?scope=reviewed' })).json();
+  assert.ok(reviewed.items.some(item =>
+    item.id === vehicleId(6) && item.pass === 1 && item.passer === 1 && item.passerName === 'user1'));
+  assert.ok(reviewed.items.some(item =>
+    item.id === vehicleId(7) && item.pass === -1 && item.passer === 3 && item.passerName === 'user3'));
 });

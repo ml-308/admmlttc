@@ -12,7 +12,7 @@ const detailFields = [
   ['battery', '电池'], ['transmission', '变速器'], ['axle', '车桥'], ['chassis', '底盘'],
   ['tire', '轮胎'], ['suspension', '悬挂'], ['step', '踏步'], ['airConditioner', '空调'],
   ['door', '车门'], ['factoryDate', '出厂日期'], ['onlineDate', '上线日期'], ['scrapDate', '报废日期'],
-  ['writer', '提交人 ID'], ['writeTime', '提交时间'], ['remark', '备注', true],
+  ['writerLabel', '提交人'], ['writeTime', '提交时间'], ['remark', '备注', true],
 ];
 const plateRegions = new Map([['mainland', '中国大陆'], ['hk', '中国香港']]);
 const idPattern = /^\d{12}$/;
@@ -40,13 +40,37 @@ function titleFor(item) {
   return [item.company, item.model].filter(Boolean).join(' · ') || '车辆资料';
 }
 
+function personLabel(name, id) {
+  const text = typeof name === 'string' ? name.trim() : '';
+  if (text && id != null) return `${text}（ID ${id}）`;
+  if (text) return text;
+  return id != null ? `ID ${id}` : '—';
+}
+
+/** 给审核卡片补充提交人/审核人的可读名称，接口只返回 ID 时仍回退到 ID。 */
+function reviewView(item) {
+  return {
+    ...item,
+    writerLabel: personLabel(item.writerName, item.writer),
+    passerLabel: personLabel(item.passerName, item.passer),
+  };
+}
+
 function reviewedCard(item) {
+  const view = reviewView(item);
+  const approved = item.pass === 1;
   const card = element('details', null, 'result-card vehicle-reviewed');
   const summary = element('summary');
-  summary.append(element('span', titleFor(item), 'vehicle-reviewed-title'),
-    element('span', [item.id, item.selfNo, item.plate].filter(Boolean).join(' · '), 'detail-label'));
-  card.append(summary, fields(item, [
-    ...primaryFields, ...detailFields, ['passer', '审核人 ID'], ['passTime', '审核时间'],
+  const summaryRow = element('div', null, 'vehicle-reviewed-summary');
+  summaryRow.append(
+    element('span', titleFor(view), 'vehicle-reviewed-title'),
+    element('span', approved ? '已通过' : '已驳回',
+      'vehicle-status-badge vehicle-status-badge--' + (approved ? 'approved' : 'rejected')),
+    element('span', [view.id, view.selfNo, view.plate].filter(Boolean).join(' · '), 'detail-label'),
+  );
+  summary.append(summaryRow);
+  card.append(summary, fields(view, [
+    ...primaryFields, ...detailFields, ['passerLabel', '审核人'], ['passTime', '审核时间'],
   ]));
   return card;
 }
@@ -162,14 +186,15 @@ function setup(session) {
       queueStatus.focus();
       return;
     }
+    const view = reviewView(item);
     const card = element('hcw-card');
-    const title = element('h2', titleFor(item), 'vehicle-review-title');
+    const title = element('h2', titleFor(view), 'vehicle-review-title');
     title.tabIndex = -1;
     const header = element('hcw-card-title', null, 'card-title-row');
     const remaining = `${processed + 1} / ${processed + queue.length}${pendingNext ? '+' : ''}`;
     header.append(title, element('span', remaining, 'meta-count'));
     const extra = element('details', null, 'vehicle-review-details');
-    extra.append(element('summary', '更多车辆资料与提交信息'), fields(item, detailFields));
+    extra.append(element('summary', '更多车辆资料与提交信息'), fields(view, detailFields));
     const actions = element('div', null, 'review-actions');
     for (const [decision, label] of [['approve', '通过'], ['reject', '驳回']]) {
       const button = element('hcw-button', label, 'btn-min-lg');
@@ -179,7 +204,7 @@ function setup(session) {
       button.addEventListener('click', () => decide(item, decision, label, button));
       actions.append(button);
     }
-    card.append(header, fields(item, primaryFields), extra, actions);
+    card.append(header, fields(view, primaryFields), extra, actions);
     cardSlot.replaceChildren(card);
     queueStatus.textContent = message;
     show(cardSlot, true);

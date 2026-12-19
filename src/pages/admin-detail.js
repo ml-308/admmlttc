@@ -22,6 +22,7 @@ const detailLoading = document.getElementById('detail-loading');
 const detailError = document.getElementById('detail-error');
 const detailContent = document.getElementById('detail-content');
 const detailRetryBtn = document.getElementById('detail-retry-btn');
+const detailEditBtn = document.getElementById('detail-edit-btn');
 
 const detailTitle = document.getElementById('detail-title');
 const detailId = document.getElementById('detail-id');
@@ -253,6 +254,10 @@ function renderDetail(item) {
 
 backBtn.addEventListener('click', () => window.location.href = '/admin-review.html');
 detailBackBtn.addEventListener('click', () => window.location.href = '/admin-review.html');
+detailEditBtn.addEventListener('click', () => {
+  const id = getQueryParam('id');
+  if (id) window.location.href = `/admin-edit.html?id=${encodeURIComponent(id)}`;
+});
 detailRetryBtn.addEventListener('click', loadDetail);
 
 loadDetail();

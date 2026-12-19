@@ -70,6 +70,37 @@
     padding: .625rem 0;
 }
 
+.vehicle-reviewed-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .35rem .7rem;
+}
+
+.vehicle-reviewed-title {
+    font-weight: 700;
+}
+
+.vehicle-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .1rem .6rem;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-full, 999px);
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+.vehicle-status-badge--approved {
+    color: var(--success);
+}
+
+.vehicle-status-badge--rejected {
+    color: var(--danger);
+}
+
 .vehicle-grid .review-actions {
     flex-wrap: wrap;
 }

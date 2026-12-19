@@ -20,7 +20,7 @@ export const ADMIN_EMAIL_KEY = 'admin_email';
 export const ADMIN_LOGGED_IN_KEY = 'admin_logged_in';
 
 /** 未登录/过期时的默认跳转地址 */
-export const ADMIN_LOGIN_PAGE = '/admin-login.html';
+export const ADMIN_LOGIN_PAGE = '/index.html';
 
 /**
  * 解析 JWT 的 payload 部分（不校验签名，仅用于前端做展示与过期判断）。

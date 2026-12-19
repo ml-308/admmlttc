@@ -4,14 +4,17 @@ import { canReviewVehicles, VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review
 
 const PAGE_SIZE = 20;
 const ID_PATTERN = /^\d{12}$/;
-const COLUMNS = `ID AS id, SELFNO AS selfNo, COMPANY AS company, BRANCH AS branch, MODEL AS model,
-  OPERATIONSTATUS AS operationStatus, FUELTYPE AS fuelType, VIN AS vin, FACTORYNO AS factoryNo,
-  VEHICLETYPE AS vehicleType, PLATE AS plate, PLATEREGION AS plateRegion, PLATEPREFIX AS platePrefix,
-  PLATESUFFIX AS plateSuffix, ENGINE AS engine, MOTOR AS motor, BATTERY AS battery,
-  TRANSMISSION AS transmission, AXLE AS axle, CHASSIS AS chassis, TIRE AS tire,
-  SUSPENSION AS suspension, STEP AS step, AIRCONDITIONER AS airConditioner, DOOR AS door,
-  FACTORYDATE AS factoryDate, ONLINEDATE AS onlineDate, SCRAPDATE AS scrapDate, REMARK AS remark,
-  WRITER AS writer, WRITETIME AS writeTime`;
+const COLUMNS = `v.ID AS id, v.SELFNO AS selfNo, v.COMPANY AS company, v.BRANCH AS branch, v.MODEL AS model,
+  v.OPERATIONSTATUS AS operationStatus, v.FUELTYPE AS fuelType, v.VIN AS vin, v.FACTORYNO AS factoryNo,
+  v.VEHICLETYPE AS vehicleType, v.PLATE AS plate, v.PLATEREGION AS plateRegion, v.PLATEPREFIX AS platePrefix,
+  v.PLATESUFFIX AS plateSuffix, v.ENGINE AS engine, v.MOTOR AS motor, v.BATTERY AS battery,
+  v.TRANSMISSION AS transmission, v.AXLE AS axle, v.CHASSIS AS chassis, v.TIRE AS tire,
+  v.SUSPENSION AS suspension, v.STEP AS step, v.AIRCONDITIONER AS airConditioner, v.DOOR AS door,
+  v.FACTORYDATE AS factoryDate, v.ONLINEDATE AS onlineDate, v.SCRAPDATE AS scrapDate, v.REMARK AS remark,
+  v.WRITER AS writer, v.WRITETIME AS writeTime, u.NAME AS writerName`;
+
+/** 车辆表统一关联提交人；已审核列表再关联审核人。 */
+const FROM_VEHICLE = 'FROM VEHICLE v LEFT JOIN USER u ON u.id = v.WRITER';
 
 async function route(request, env) {
   const { method } = request;
@@ -46,11 +49,16 @@ async function route(request, env) {
     if (after !== null && !ID_PATTERN.test(after)) return jsonError('分页游标格式不正确', 400);
     const scope = url.searchParams.get('scope') ?? 'pending';
     if (scope !== 'pending' && scope !== 'reviewed') return jsonError('审核状态筛选不正确', 400);
+    // reviewed 同时包含已通过（PASS=1）与已驳回（PASS=-1），避免驳回记录从后台消失。
     const { results } = await (scope === 'reviewed'
-      ? db.prepare(`SELECT ${COLUMNS}, PASS AS pass, PASSER AS passer, PASSTIME AS passTime
-          FROM VEHICLE WHERE PASS = 1 AND ID < ? ORDER BY ID DESC LIMIT ?`)
+      ? db.prepare(`SELECT ${COLUMNS}, v.PASS AS pass, v.PASSER AS passer, v.PASSTIME AS passTime,
+            p.NAME AS passerName
+          FROM VEHICLE v
+          LEFT JOIN USER u ON u.id = v.WRITER
+          LEFT JOIN USER p ON p.id = v.PASSER
+          WHERE v.PASS IN (1, -1) AND v.ID < ? ORDER BY v.ID DESC LIMIT ?`)
         .bind(after ?? '\uffff', PAGE_SIZE + 1)
-      : db.prepare(`SELECT ${COLUMNS} FROM VEHICLE WHERE PASS = 0 AND ID > ? ORDER BY ID LIMIT ?`)
+      : db.prepare(`SELECT ${COLUMNS} ${FROM_VEHICLE} WHERE v.PASS = 0 AND v.ID > ? ORDER BY v.ID LIMIT ?`)
         .bind(after ?? '', PAGE_SIZE + 1)
     ).all();
     const items = results.slice(0, PAGE_SIZE);
