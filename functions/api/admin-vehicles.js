@@ -45,6 +45,13 @@ async function route(request, env) {
   if (!canReviewVehicles(user.adm)) return jsonError('当前账号无车辆审核权限', 403);
 
   if (method === 'GET') {
+    if (url.searchParams.get('scope') === 'reports') {
+      const { results } = await db.prepare(`SELECT r.ID AS id, r.VEHICLE_ID AS vehicleId, r.USER_ID AS userId,
+          r.CONTENT AS content, r.WRITETIME AS writeTime, v.COMPANY AS company, v.MODEL AS model
+        FROM VEHICLE_REPORT r LEFT JOIN VEHICLE v ON v.ID = r.VEHICLE_ID
+        WHERE r.STATUS = 'open' ORDER BY r.WRITETIME LIMIT 100`).all();
+      return json({ items: results });
+    }
     // 单条详情（审核页的已审核卡片进入详情页）：?id=<12 位车辆 ID>，不限制 PASS 状态。
     const detailId = url.searchParams.get('id');
     if (detailId !== null) {
@@ -82,6 +89,12 @@ async function route(request, env) {
   const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return jsonError('仅接受 JSON 请求', 415);
   const body = await request.json().catch(() => null);
+  if (body?.action === 'resolve-report') {
+    if (!Number.isSafeInteger(body.reportId) || body.reportId <= 0) return jsonError('反馈 ID 无效', 400);
+    const { meta } = await db.prepare("UPDATE VEHICLE_REPORT SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ? WHERE ID = ? AND STATUS = 'open'")
+      .bind(id, new Date().toISOString(), body.reportId).run();
+    return meta.changes === 1 ? json({ success: true }) : jsonError('反馈已处理或不存在', 409);
+  }
   if (typeof body?.id !== 'string' || !ID_PATTERN.test(body.id)
       || !['approve', 'reject'].includes(body.decision)) {
     return jsonError('请提供 12 位车辆 ID 和有效的审核操作', 400);

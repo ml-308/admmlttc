@@ -80,6 +80,8 @@ function setup(session) {
   const reviewedCount = byId('reviewedCount');
   const reviewedMore = byId('moreReviewedBtn');
   const reviewedRetry = byId('retryReviewedBtn');
+  const reportsStatus = byId('vehicleReportsStatus');
+  const reportsList = byId('vehicleReportsList');
 
   let busy = false;
   let locked = false;
@@ -332,5 +334,40 @@ function setup(session) {
   reviewedMore.addEventListener('click', () => loadReviewed(true));
   reviewedRetry.addEventListener('click', () => loadReviewed());
 
+  async function loadReports() {
+    try {
+      const response = await request(`${endpoint}?scope=reports`);
+      if (!response.ok) throw new Error('车辆反馈加载失败');
+      const { items } = await response.json();
+      reportsList.replaceChildren();
+      for (const report of items || []) {
+        const row = element('section', null, 'vehicle-section');
+        row.append(element('strong', `${report.company || '车辆'} · ${report.model || report.vehicleId}`));
+        row.append(element('p', report.content));
+        row.append(element('small', `车辆 ID ${report.vehicleId} · ${report.writeTime}`));
+        const button = element('hcw-button', '标记已处理');
+        button.addEventListener('click', async () => {
+          button.setAttribute('disabled', '');
+          try {
+            const result = await request(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'resolve-report', reportId: report.id }) });
+            if (!result.ok) throw new Error('反馈处理失败');
+            row.remove();
+            reportsStatus.textContent = reportsList.childElementCount ? '待处理反馈' : '暂无待处理反馈';
+          } catch (error) {
+            showMessage(error.message, true);
+            button.removeAttribute('disabled');
+          }
+        });
+        row.append(button);
+        reportsList.append(row);
+      }
+      reportsStatus.textContent = reportsList.childElementCount ? `${reportsList.childElementCount} 条待处理反馈` : '暂无待处理反馈';
+    } catch {
+      reportsStatus.textContent = '反馈加载失败（可能尚未执行车辆反馈表迁移）';
+    }
+  }
+
   void loadReviewed();
+  void loadReports();
 }
