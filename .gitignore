@@ -3,5 +3,23 @@
 .vscode/
 node_modules/
 
-# wrangler 本地缓存（wrangler d1 execute 默认打本地 .wrangler/state）
+# Wrangler / Cloudflare 本地状态与开发密钥
 .wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# 本地环境变量（不要提交真实凭据）
+.env
+.env.*
+!.env.example
+
+# 临时文件、日志和系统生成文件
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# 编辑器本地配置
+.idea/

@@ -32,7 +32,7 @@ MLTTC 管理员站点（Cloudflare Pages + D1 + KV）。
 functions/      Pages Functions（后端）
   _middleware.js      全站请求限制中间件
   auth.js             JWT 签发/校验（Cookie 辅助当前未启用）
-  _lib/               公共模块：auth-guard / response / password / rate-limit
+  _lib/               公共模块：auth-guard / response / password / rate-limit / 反馈清理
   api/                接口：admin-login、admin、admin-stats、admin-users、admin-reports、
                       admin-vehicles、profile、timetable-D1、test
 src/            前端脚本
@@ -45,6 +45,7 @@ style/          样式：main / index / timetable / timetable-detail / admin-veh
 lib/ui/         自定义元素（hcw-button 等，Shadow DOM）
 lib/vehicle-review.mjs  车辆审核角色与权限判断
 tests/          独立 Node 测试（admin-vehicles.test.mjs）
+docs/           维护文档与主站交接文档
 asset/          静态图片资源
 _headers        Cloudflare Pages 静态响应头
 ```
