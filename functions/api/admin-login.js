@@ -20,6 +20,14 @@ const ADMIN_TOKEN_EXPIRY = 259200;
 
 export async function onRequestPost({ request, env }) {
   try {
+    // Fail clearly when the Pages test environment is missing required bindings.
+    // Otherwise the D1 access/signing operation below is caught as a misleading 500.
+    if (!env?.mlttcd || typeof env.mlttcd.prepare !== 'function' ||
+        typeof env.JWT_SECRET !== 'string' || !env.JWT_SECRET.trim()) {
+      console.error('管理员登录配置错误：缺少 mlttcd D1 绑定或 JWT_SECRET');
+      return jsonFail('登录服务配置错误，请检查测试环境绑定', 503);
+    }
+
     // ── 解析并校验请求体 ──────────────────────────────────
     const body = await request.json().catch(() => null);
     if (!body) {
@@ -27,7 +35,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const { email, password, adminToken } = body;
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return jsonFail('账号和密码不能为空', 400);
     }
     if (!adminToken || !String(adminToken).trim()) {

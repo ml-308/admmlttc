@@ -5,13 +5,22 @@
 // 本地测试时可在 wrangler.toml 中设置
 
 // 将 ArrayBuffer 转为 Base64URL 字符串
-function arrayBufferToBase64Url(buffer) {
-  const bytes = new Uint8Array(buffer);
+function bytesToBase64Url(bytes) {
   let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+function arrayBufferToBase64Url(buffer) {
+  return bytesToBase64Url(new Uint8Array(buffer));
+}
+
+function encodeJson(value) {
+  return bytesToBase64Url(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+function decodeJson(value) {
+  return JSON.parse(new TextDecoder().decode(base64UrlToArrayBuffer(value)));
 }
 
 // 将 Base64URL 字符串转为 ArrayBuffer
@@ -36,8 +45,8 @@ export async function signToken(payload, secret, expiresIn = 2592000) {
 
   const payloadWithClaims = { ...payload, iat: now, exp };
 
-  const headerEncoded = btoa(JSON.stringify(header)).replace(/=/g, '');
-  const payloadEncoded = btoa(JSON.stringify(payloadWithClaims)).replace(/=/g, '');
+  const headerEncoded = encodeJson(header);
+  const payloadEncoded = encodeJson(payloadWithClaims);
   const data = headerEncoded + '.' + payloadEncoded;
 
   const key = await crypto.subtle.importKey(
@@ -59,7 +68,7 @@ export async function verifyToken(token, secret) {
   if (parts.length !== 3) throw new Error('Token 格式无效');
 
   const [headerEncoded, payloadEncoded, signatureEncoded] = parts;
-  const header = JSON.parse(atob(headerEncoded));
+  const header = decodeJson(headerEncoded);
   if (header.alg !== 'HS256' || header.typ !== 'JWT') throw new Error('Token 算法无效');
   const data = headerEncoded + '.' + payloadEncoded;
 
@@ -76,7 +85,7 @@ export async function verifyToken(token, secret) {
 
   if (!isValid) throw new Error('签名无效');
 
-  const payload = JSON.parse(atob(payloadEncoded));
+  const payload = decodeJson(payloadEncoded);
 
   // 检查过期
   if (!Number.isFinite(payload.exp) || Date.now() / 1000 >= payload.exp) {
