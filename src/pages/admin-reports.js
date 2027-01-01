@@ -158,10 +158,23 @@ function createReportCard(r) {
     card.appendChild(info);
   }
 
-  // 待处理：恢复上线 / 返还写入者
+  // 每条反馈分别审核，反馈审核本身不修改时刻表状态。
   if (isOpen) {
     const actions = el('div', 'review-actions');
+    const reviewBtn = document.createElement('hcw-button');
+    reviewBtn.setAttribute('primary', '');
+    reviewBtn.setAttribute('flat', '');
+    reviewBtn.textContent = '核实并反馈用户';
+    reviewBtn.addEventListener('click', () => handleReportReview(r, 'verified'));
+    const dismissBtn = document.createElement('hcw-button');
+    dismissBtn.setAttribute('flat', '');
+    dismissBtn.textContent = '不采纳';
+    dismissBtn.addEventListener('click', () => handleReportReview(r, 'not-actionable'));
+    actions.append(reviewBtn, dismissBtn);
+    card.appendChild(actions);
 
+    // 下方两项是独立的时刻表审核操作，不会被反馈审核自动触发。
+    const timetableActions = el('div', 'review-actions');
     const restoreBtn = document.createElement('hcw-button');
     restoreBtn.setAttribute('primary', '');
     restoreBtn.setAttribute('flat', '');
@@ -171,12 +184,12 @@ function createReportCard(r) {
     const returnBtn = document.createElement('hcw-button');
     returnBtn.setAttribute('variant', 'warning');
     returnBtn.setAttribute('flat', '');
-    returnBtn.textContent = '返还写入者';
+    returnBtn.textContent = '返还时刻表写入者';
     returnBtn.addEventListener('click', () => handleReturn(r));
 
-    actions.appendChild(restoreBtn);
-    actions.appendChild(returnBtn);
-    card.appendChild(actions);
+    timetableActions.appendChild(restoreBtn);
+    timetableActions.appendChild(returnBtn);
+    card.appendChild(timetableActions);
   }
 
   return card;
@@ -252,6 +265,45 @@ async function loadReports() {
     if (seq !== requestSeq) return;
     console.error('加载错误报告失败:', err);
     showError('加载失败，请检查网络后重试');
+  }
+}
+
+// ─── 逐条审核反馈并准备分发给报告人 ─────────────
+async function handleReportReview(r, decision) {
+  if (busy) return;
+  const note = await showPrompt({
+    text: decision === 'verified'
+      ? '填写给反馈用户的审核结果（最多 500 字）：'
+      : '填写不采纳原因（最多 500 字）：',
+    buttons: ['提交审核', '取消'], button_style: ['primary', ''], input_is_area: true,
+    input_attrs: { maxlength: '500', placeholder: '说明核查结果及后续处理情况' }
+  });
+  if (note === null) return;
+  await submitReportReview(r, decision, note.trim());
+}
+
+async function submitReportReview(r, decision, note) {
+  if (busy) return;
+  busy = true;
+  const headers = adminAuthHeaders({ 'Content-Type': 'application/json' });
+  if (!headers) {
+    showMessage('登录已失效，请重新登录', true);
+    busy = false;
+    return;
+  }
+  try {
+    const res = await fetch('/api/admin-reports', {
+      method: 'POST', credentials: 'include', headers,
+      body: JSON.stringify({ reportId: r.ID, action: 'review-report', decision, note })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `审核失败（HTTP ${res.status}）`);
+    showMessage('反馈已审核并记录，主站用户收件箱接口接入后可向报告人展示结果', false);
+    await loadReports();
+  } catch (error) {
+    showMessage(error.message || '审核失败，请重试', true);
+  } finally {
+    busy = false;
   }
 }
 

@@ -124,6 +124,21 @@ async function route(request, env) {
   const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return jsonError('仅接受 JSON 请求', 415);
   const body = await request.json().catch(() => null);
+  if (body?.action === 'resolve-report') {
+    if (!Number.isSafeInteger(body.reportId) || body.reportId <= 0
+        || !['verified', 'not-actionable'].includes(body.decision)) {
+      return jsonError('反馈处理参数无效', 400);
+    }
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length > 500) return jsonError('处理说明不能超过 500 字', 400);
+    const decisionLabel = body.decision === 'verified' ? '已核实并转交维护' : '未发现需要修改的问题';
+    const resolutionNote = note ? `${decisionLabel}：${note}` : decisionLabel;
+    const { meta } = await db.prepare(`UPDATE VEHICLE_REPORT
+      SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+      WHERE ID = ? AND STATUS = 'open'`)
+      .bind(id, new Date().toISOString(), resolutionNote, body.reportId).run();
+    return meta.changes === 1 ? json({ success: true }) : jsonError('反馈已处理或不存在', 409);
+  }
   if (typeof body?.id !== 'string' || !ID_PATTERN.test(body.id)
       || !['approve', 'reject'].includes(body.decision)) {
     return jsonError('请提供 12 位车辆 ID 和有效的审核操作', 400);

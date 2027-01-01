@@ -1,6 +1,7 @@
 import { clearAdminSession, getAdminEmail, getAdminToken, requireAdminSession } from '../core/auth.js';
 import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
 import { showMessage } from '../utils/toast.js';
+import { showPrompt } from '/lib/ui/popup.mjs';
 import {
   VEHICLE_META_FIELDS, appendVehicleSections, createMetaRow, element,
   vehicleStatus, vehicleTitle, vehicleView,
@@ -363,6 +364,40 @@ function setup(session) {
         row.append(element('small', `状态：${report.status === 'resolved' ? '已处理' : '待处理'}`));
         if (report.status === 'resolved') {
           row.append(element('small', `处理时间 ${report.resolvedTime || '—'}${report.resolveNote ? ` · ${report.resolveNote}` : ''}`));
+        } else {
+          const actions = element('div', null, 'review-actions');
+          for (const [decision, label] of [['verified', '核实并转交用户'], ['not-actionable', '不采纳']]) {
+            const button = element('hcw-button', label);
+            button.setAttribute('flat', '');
+            if (decision === 'verified') button.setAttribute('primary', '');
+            button.addEventListener('click', async () => {
+              if (button.hasAttribute('disabled')) return;
+              let note = '';
+              if (decision === 'verified') {
+                const input = await showPrompt({
+                  text: '填写给用户的审核结果/转交说明（最多 500 字）：',
+                  buttons: ['提交', '取消'], button_style: ['primary', ''], input_is_area: true,
+                  input_attrs: { maxlength: '500', placeholder: '例如：已核实，问题已转交车辆资料维护人员处理' }
+                });
+                if (input === null) return;
+                note = input.trim();
+              }
+              button.setAttribute('disabled', '');
+              try {
+                const result = await request(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'resolve-report', reportId: report.id, decision, note }) });
+                if (!result.ok) throw new Error(`反馈审核失败（HTTP ${result.status}）`);
+                reportsNext = null;
+                await loadReports();
+                showMessage('反馈审核完成', false);
+              } catch (error) {
+                showMessage(error.message, true);
+                button.removeAttribute('disabled');
+              }
+            });
+            actions.append(button);
+          }
+          row.append(actions);
         }
         reportsList.append(row);
       }

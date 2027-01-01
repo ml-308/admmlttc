@@ -55,7 +55,7 @@ const env = {
         first: async () => statement.get(...args),
         all: async () => ({ results: statement.all(...args) }),
         run: async () => {
-          if (query.startsWith('UPDATE VEHICLE')) updateCalls++;
+          if (query.startsWith('UPDATE VEHICLE SET')) updateCalls++;
           return { meta: statement.run(...args) };
         },
       }) };
@@ -182,6 +182,27 @@ test('resolved reports are deleted only after three days', async () => {
   sql.prepare('DELETE FROM VEHICLE_REPORT WHERE CONTENT IN (?, ?, ?)').run('expired', 'recent', 'open');
 });
 
+test('vehicle report review resolves only the selected report with server-side reviewer metadata', async () => {
+  const token = tokens.get(1);
+  const inserted = sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME)
+    VALUES (?, ?, ?, 'open', ?)`).run(vehicleId(1), 4, '审核目标反馈', new Date().toISOString());
+  const reportId = Number(inserted.lastInsertRowid);
+  const before = sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(1)).PASS;
+  const response = await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resolve-report', reportId, decision: 'verified', note: '已核实，已转交维护' }) });
+  assert.equal(response.status, 200);
+  const report = sql.prepare('SELECT STATUS, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE FROM VEHICLE_REPORT WHERE ID = ?').get(reportId);
+  assert.equal(report.STATUS, 'resolved');
+  assert.equal(report.RESOLVEDBY, 1);
+  assert.ok(Number.isFinite(Date.parse(report.RESOLVEDTIME)));
+  assert.equal(report.RESOLVENOTE, '已核实并转交维护：已核实，已转交维护');
+  assert.equal(sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(1)).PASS, before);
+  assert.equal((await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resolve-report', reportId, decision: 'not-actionable' }) })).status, 409);
+  assert.equal((await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resolve-report', reportId: 2, decision: 'verified', note: 'x'.repeat(501) }) })).status, 400);
+});
+
 test('vehicle reports are admin-only, filtered, stable-cursor paginated, and retain deleted vehicles', async () => {
   const open = await call(tokens.get(1), { query: '?scope=reports&status=open' });
   assert.equal(open.status, 200);
@@ -195,9 +216,10 @@ test('vehicle reports are admin-only, filtered, stable-cursor paginated, and ret
 
   const resolved = await call(tokens.get(3), { query: '?scope=reports&status=resolved' });
   const resolvedBody = await resolved.json();
-  assert.equal(resolvedBody.items[0].vehicleId, '999999999999');
-  assert.equal(resolvedBody.items[0].company, null);
-  assert.equal(resolvedBody.items[0].resolveNote, '已核实');
+  const orphanReport = resolvedBody.items.find(item => item.vehicleId === '999999999999');
+  assert.ok(orphanReport);
+  assert.equal(orphanReport.company, null);
+  assert.equal(orphanReport.resolveNote, '已核实');
   assert.equal((await call(tokens.get(1), { query: '?scope=reports&status=unknown' })).status, 400);
   assert.equal((await call(tokens.get(1), { query: '?scope=reports&limit=101' })).status, 400);
   assert.equal((await call(tokens.get(1), { query: '?scope=reports&after=invalid' })).status, 400);

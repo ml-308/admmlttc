@@ -136,6 +136,21 @@ export async function onRequestPost({ request, env }) {
       : String(rawReportId).trim();
 
     const action = body.action;
+    if (action === 'review-report') {
+      if (!['verified', 'not-actionable'].includes(body.decision)) {
+        return jsonError('反馈审核结论无效', 400);
+      }
+      const note = typeof body.note === 'string' ? body.note.trim() : '';
+      if (note.length > 500) return jsonError('处理说明不能超过 500 字', 400);
+      const resolution = body.decision;
+      const resolvedTime = new Date().toISOString();
+      const { meta } = await env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT
+        SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLUTION = ?, RESOLVENOTE = ?
+        WHERE ID = ? AND STATUS = 'open'`)
+        .bind(auth.payload.email || '管理员', resolvedTime, resolution, note || null, reportId).run();
+      return meta.changes === 1 ? json({ success: true, status: 'resolved', resolution, resolvedTime })
+        : jsonError('反馈已审核或不存在', 409);
+    }
     if (action !== 'restore' && action !== 'return') {
       return jsonError('参数非法：action 只能为 restore 或 return', 400);
     }
