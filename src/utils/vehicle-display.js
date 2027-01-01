@@ -26,7 +26,7 @@ export const VEHICLE_FIELD_GROUPS = [
   {
     title: '动力与底盘',
     fields: [
-      ['engine', '发动机'], ['motor', '电机'], ['battery', '电池'], ['transmission', '变速器'],
+      ['engine', '发动机'], ['motor', '电机'], ['battery', '储能设备'], ['transmission', '变速器'],
       ['axle', '车桥'], ['chassis', '底盘'], ['tire', '轮胎'], ['suspension', '悬挂'],
     ],
   },
@@ -78,6 +78,12 @@ export function vehicleTitle(item) {
   return [item.company, item.model].filter(Boolean).join(' · ') || '车辆资料';
 }
 
+/** BATTERY remains the API/database field; plus-separated legacy values display as individual items. */
+export function storageDeviceItems(value) {
+  if (typeof value !== 'string') return [];
+  return value.split('+').map(item => item.trim()).filter(Boolean);
+}
+
 /** 生成卡片/详情页统一使用的展示视图（补充人员名称与状态文案）。 */
 export function vehicleView(item) {
   const status = vehicleStatus(item);
@@ -97,7 +103,21 @@ export function createDetailFields(item, fields) {
     const raw = item[key];
     const value = key === 'plateRegion' ? plateRegionLabel(raw) : raw;
     const field = element('div', null, `detail-info-item${wide ? ' full-width' : ''}`);
-    field.append(element('dt', label, 'detail-label'), element('dd', value ?? '—', 'detail-value'));
+    const term = element('dt', label, 'detail-label');
+    const description = element('dd', null, 'detail-value');
+    if (key === 'battery' && typeof raw === 'string' && raw.trim()) {
+      const devices = storageDeviceItems(raw);
+      if (devices.length) {
+        const tags = element('span', null, 'vehicle-storage-devices');
+        for (const device of devices) tags.append(element('span', device, 'vehicle-storage-device'));
+        description.append(tags);
+      } else {
+        description.textContent = raw;
+      }
+    } else {
+      description.textContent = value ?? '—';
+    }
+    field.append(term, description);
     list.append(field);
   }
   return list;

@@ -11,7 +11,7 @@ import { signToken, verifyToken } from '../functions/auth.js';
 import { getRoleInfo } from '../src/utils/role.js';
 import { ADMIN_LOGIN_PAGE } from '../src/core/auth.js';
 import {
-  VEHICLE_FIELD_GROUPS, VEHICLE_META_FIELDS, VEHICLE_REVIEW_FIELDS,
+  VEHICLE_FIELD_GROUPS, VEHICLE_META_FIELDS, VEHICLE_REVIEW_FIELDS, storageDeviceItems,
 } from '../src/utils/vehicle-display.js';
 
 // Run with Node 22.13+ and the path to the shared 0001_vehicle.sql migration.
@@ -118,6 +118,11 @@ test('admin login and role labels use the stored roles, with password and TAK re
 
 test('vehicle display groups cover all fields shown in review and detail views', () => {
   const grouped = VEHICLE_FIELD_GROUPS.flatMap(group => group.fields.map(([key]) => key));
+  assert.deepEqual(storageDeviceItems('磷酸铁锂+刀片电池'), ['磷酸铁锂', '刀片电池']);
+  assert.deepEqual(storageDeviceItems('老式电池型号'), ['老式电池型号']);
+  assert.deepEqual(storageDeviceItems('A++ B+'), ['A', 'B']);
+  assert.deepEqual(storageDeviceItems(null), []);
+  assert.equal(VEHICLE_FIELD_GROUPS.flatMap(group => group.fields).find(([key]) => key === 'battery')[1], '储能设备');
   assert.equal(new Set(grouped).size, grouped.length);
   const meta = VEHICLE_META_FIELDS.map(([key]) => key);
   assert.deepEqual(meta, ['writerLabel', 'writeTime']);

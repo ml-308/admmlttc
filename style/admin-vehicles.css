@@ -23,6 +23,23 @@
     outline-offset: 2px;
 }
 
+.vehicle-storage-devices {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    vertical-align: middle;
+}
+
+.vehicle-storage-device {
+    display: inline-block;
+    padding: .12rem .55rem;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-full, 999px);
+    background: var(--bg-page);
+    color: var(--text-primary);
+    line-height: 1.5;
+}
+
 
 .vehicle-card-heading {
     display: flex;
