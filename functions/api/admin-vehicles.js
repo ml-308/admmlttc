@@ -1,4 +1,5 @@
 import { requireAdmin } from '../_lib/auth-guard.js';
+import { cleanupResolvedReports } from '../_lib/cleanup-resolved-reports.js';
 import { json, jsonError } from '../_lib/response.js';
 import { canReviewVehicles, VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
 
@@ -46,6 +47,7 @@ async function route(request, env) {
 
   if (method === 'GET') {
     if (url.searchParams.get('scope') === 'reports') {
+      await cleanupResolvedReports(db);
       const status = url.searchParams.get('status') ?? 'open';
       if (!['open', 'resolved', 'all'].includes(status)) return jsonError('反馈状态筛选不正确', 400);
       const rawLimit = url.searchParams.get('limit');

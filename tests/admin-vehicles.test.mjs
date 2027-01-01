@@ -5,6 +5,7 @@ import { after, test } from 'node:test';
 import { onRequestPost as login } from '../functions/api/admin-login.js';
 import { onRequest as vehicles } from '../functions/api/admin-vehicles.js';
 import { requireAdmin } from '../functions/_lib/auth-guard.js';
+import { cleanupResolvedReports } from '../functions/_lib/cleanup-resolved-reports.js';
 import { hashPassword } from '../functions/_lib/password.js';
 import { signToken, verifyToken } from '../functions/auth.js';
 import { getRoleInfo } from '../src/utils/role.js';
@@ -39,7 +40,7 @@ sql.exec(`CREATE TABLE VEHICLE_REPORT (
 sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(1, vehicleId(1), 4, '<script>unsafe()</script>', 'open', '2026-01-03T00:00:00.000Z', null, null, null);
 sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(2, '999999999999', 4, '已处理反馈', 'resolved', '2026-01-04T00:00:00.000Z', 1, '2026-01-05T00:00:00.000Z', '已核实');
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(2, '999999999999', 4, '已处理反馈', 'resolved', new Date().toISOString(), 1, new Date(Date.now() - 2 * 86400000).toISOString(), '已核实');
 const timestamp = '2026-01-02T00:00:00.000Z';
 sql.prepare('UPDATE VEHICLE SET PASS = 1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(2));
 sql.prepare('UPDATE VEHICLE SET PASS = -1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(3));
@@ -158,6 +159,27 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
     reviewedBody.items.map(item => [item.id, item.pass, item.passer, item.passerName, item.writerName]),
     [[vehicleId(3), -1, 1, 'user1', 'user4'], [vehicleId(2), 1, 1, 'user1', 'user4']],
   );
+});
+
+test('resolved reports are deleted only after three days', async () => {
+  const now = Date.now();
+  const cutoff = new Date(now - 3 * 86400000).toISOString();
+  const oldTime = new Date(now - 4 * 86400000).toISOString();
+  const recentTime = new Date(now - 2 * 86400000).toISOString();
+  sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDTIME)
+    VALUES (?, ?, ?, 'resolved', ?, ?)`).run(vehicleId(4), 4, 'expired', oldTime, oldTime);
+  sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDTIME)
+    VALUES (?, ?, ?, 'resolved', ?, ?)`).run(vehicleId(5), 4, 'recent', recentTime, recentTime);
+  sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME)
+    VALUES (?, ?, ?, 'open', ?)`).run(vehicleId(6), 4, 'open', oldTime);
+
+  const removed = await cleanupResolvedReports(env.mlttcd, now);
+  assert.equal(removed.VEHICLE_REPORT, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS count FROM VEHICLE_REPORT WHERE CONTENT = ?').get('expired').count, 0);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS count FROM VEHICLE_REPORT WHERE CONTENT = ?').get('recent').count, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS count FROM VEHICLE_REPORT WHERE CONTENT = ?').get('open').count, 1);
+  assert.equal(Date.parse(cutoff), now - 3 * 86400000);
+  sql.prepare('DELETE FROM VEHICLE_REPORT WHERE CONTENT IN (?, ?, ?)').run('expired', 'recent', 'open');
 });
 
 test('vehicle reports are admin-only, filtered, stable-cursor paginated, and retain deleted vehicles', async () => {

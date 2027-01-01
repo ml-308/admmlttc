@@ -76,6 +76,10 @@ _headers        Cloudflare Pages 静态响应头
 - `PATCH /api/admin-vehicles` 接受 `{ id, decision }`，其中 `decision` 为 `approve` 或 `reject`。记录已处理或不存在时返回 `409`。
 - 两种请求均使用管理站 Bearer 令牌，审核写入需要同源 JSON 请求。
 
+## 反馈数据保留
+
+时刻表错误报告和车辆问题反馈在标记为已处理（`STATUS = 'resolved'`）满 3 天后清理。当前管理端为 Cloudflare Pages Functions，仓库没有可用的 Cron Trigger；清理在管理员读取任一反馈列表时执行，并同时清理两类反馈。若要求不依赖管理员访问、在到期后准时后台删除，需将清理函数部署为带 Cron Trigger 的 Cloudflare Worker。
+
 ## 错误报告（v1.4.0，v1.5.1 扩展处置）
 
 主站的时刻表详情页新增「错误报告」入口，用户提交的错误说明写入 D1 表 `TIMETABLE_REPORT`

@@ -21,6 +21,7 @@
  * 文案只靠独立执行的 SELECT 才能区分，合并会让错误文案随语句归属漂移。
  */
 import { requireAdmin } from '../_lib/auth-guard';
+import { cleanupResolvedReports } from '../_lib/cleanup-resolved-reports.js';
 import { json, jsonError } from '../_lib/response';
 
 /** 时刻表 ID 长度上限（与 ?id= 契约一致：≤20 字符） */
@@ -37,6 +38,7 @@ export async function onRequestGet({ request, env }) {
     // ── 鉴权（Bearer + JWT + role === 'admin'）─────────────
     const auth = await requireAdmin(request, env);
     if (!auth.ok) return auth.response;
+    await cleanupResolvedReports(env.mlttcd);
 
     // ── 参数分流：带 id 走旧行为，否则走「列全部报告」──
     const url = new URL(request.url);
