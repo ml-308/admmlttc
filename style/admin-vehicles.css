@@ -4,13 +4,18 @@
     min-width: 10rem;
     margin: .5rem 0 .75rem;
     padding: .65rem .9rem;
-    color: var(--text-primary, #222);
-    background: var(--surface, #fff);
-    border: 1px solid var(--border, #c9cdd2);
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md, .5rem);
+    color-scheme: light;
     font: inherit;
     line-height: 1.4;
     cursor: pointer;
+}
+
+[data-theme="dark"] #vehicleReportsFilter {
+    color-scheme: dark;
 }
 
 #vehicleReportsFilter:focus-visible {
