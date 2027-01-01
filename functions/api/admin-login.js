@@ -19,6 +19,7 @@ const ADMIN_ROLES = ['adm', 'station'];
 const ADMIN_TOKEN_EXPIRY = 259200;
 
 export async function onRequestPost({ request, env }) {
+  let stage = 'request';
   try {
     // Fail clearly when the Pages test environment is missing required bindings.
     // Otherwise the D1 access/signing operation below is caught as a misleading 500.
@@ -29,6 +30,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     // ── 解析并校验请求体 ──────────────────────────────────
+    stage = 'parse-request';
     const body = await request.json().catch(() => null);
     if (!body) {
       return jsonFail('无效的请求数据', 400);
@@ -47,6 +49,7 @@ export async function onRequestPost({ request, env }) {
     const sql = input.includes('@')
       ? 'SELECT id, email, NAME, password, adm, TAK FROM USER WHERE email = ?'
       : 'SELECT id, email, NAME, password, adm, TAK FROM USER WHERE NAME = ?';
+    stage = 'database-query';
     const user = await env.mlttcd.prepare(sql)
       .bind(input.includes('@') ? input.toLowerCase() : input)
       .first();
@@ -56,6 +59,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     // ── 校验密码 ──────────────────────────────────────────
+    stage = 'password-verification';
     const isPasswordValid = await verifyPassword(password, user.password);
     if (!isPasswordValid) {
       return jsonFail('管理员账号或密码错误', 401);
@@ -73,6 +77,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     // ── 签发 JWT ──────────────────────────────────────────
+    stage = 'jwt-signing';
     const token = await signToken(
       { userId: user.id, email: user.email, role: 'admin' },
       env.JWT_SECRET,
@@ -87,7 +92,8 @@ export async function onRequestPost({ request, env }) {
       message: '管理员登录成功'
     }, 200);
   } catch (error) {
-    console.error('管理员登录错误:', error);
+    // Log the failing operation without recording credentials or user data.
+    console.error(`管理员登录错误（阶段：${stage}）:`, error);
     return jsonFail('服务器错误', 500);
   }
 }
