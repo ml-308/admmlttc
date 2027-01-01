@@ -82,6 +82,11 @@ function setup(session) {
   const reviewedRetry = byId('retryReviewedBtn');
   const reportsStatus = byId('vehicleReportsStatus');
   const reportsList = byId('vehicleReportsList');
+  const reportsFilter = byId('vehicleReportsFilter');
+  const reportsMore = byId('moreVehicleReportsBtn');
+  const reportsRetry = byId('retryVehicleReportsBtn');
+  let reportsNext = null;
+  let reportsBusy = false;
 
   let busy = false;
   let locked = false;
@@ -334,39 +339,49 @@ function setup(session) {
   reviewedMore.addEventListener('click', () => loadReviewed(true));
   reviewedRetry.addEventListener('click', () => loadReviewed());
 
-  async function loadReports() {
+  async function loadReports(append = false) {
+    if (reportsBusy || locked) return;
+    reportsBusy = true;
+    reportsMore.setAttribute('disabled', '');
+    reportsRetry.classList.add('hidden');
+    reportsStatus.textContent = '反馈加载中…';
+    const status = reportsFilter.value;
+    const params = new URLSearchParams({ scope: 'reports', status, limit: '20' });
+    if (append && reportsNext) params.set('after', reportsNext);
     try {
-      const response = await request(`${endpoint}?scope=reports`);
-      if (!response.ok) throw new Error('车辆反馈加载失败');
-      const { items } = await response.json();
-      reportsList.replaceChildren();
-      for (const report of items || []) {
+      const response = await request(`${endpoint}?${params}`);
+      if (!response.ok) throw new Error(`反馈查询失败（HTTP ${response.status}）`);
+      const { items, next } = await response.json();
+      if (!Array.isArray(items) || (next !== null && typeof next !== 'string')) throw new Error('反馈响应格式无效');
+      if (!append) reportsList.replaceChildren();
+      for (const report of items) {
         const row = element('section', null, 'vehicle-section');
-        row.append(element('strong', `${report.company || '车辆'} · ${report.model || report.vehicleId}`));
+        const vehicleSummary = [report.city, report.company, report.branch, report.model, report.plate].filter(Boolean).join(' · ');
+        row.append(element('strong', `反馈 #${report.id} · ${vehicleSummary || (report.vehicleId ? '关联车辆已删除' : '车辆未知')}`));
         row.append(element('p', report.content));
-        row.append(element('small', `车辆 ID ${report.vehicleId} · ${report.writeTime}`));
-        const button = element('hcw-button', '标记已处理');
-        button.addEventListener('click', async () => {
-          button.setAttribute('disabled', '');
-          try {
-            const result = await request(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'resolve-report', reportId: report.id }) });
-            if (!result.ok) throw new Error('反馈处理失败');
-            row.remove();
-            reportsStatus.textContent = reportsList.childElementCount ? '待处理反馈' : '暂无待处理反馈';
-          } catch (error) {
-            showMessage(error.message, true);
-            button.removeAttribute('disabled');
-          }
-        });
-        row.append(button);
+        row.append(element('small', `车辆 ID ${report.vehicleId || '—'} · 报告人 ${report.reporterName || report.userId} · ${report.writeTime}`));
+        row.append(element('small', `状态：${report.status === 'resolved' ? '已处理' : '待处理'}`));
+        if (report.status === 'resolved') {
+          row.append(element('small', `处理时间 ${report.resolvedTime || '—'}${report.resolveNote ? ` · ${report.resolveNote}` : ''}`));
+        }
         reportsList.append(row);
       }
-      reportsStatus.textContent = reportsList.childElementCount ? `${reportsList.childElementCount} 条待处理反馈` : '暂无待处理反馈';
-    } catch {
-      reportsStatus.textContent = '反馈加载失败（可能尚未执行车辆反馈表迁移）';
+      reportsNext = next;
+      reportsStatus.textContent = reportsList.childElementCount ? `已显示 ${reportsList.childElementCount} 条反馈` : '暂无符合条件的车辆反馈';
+      reportsMore.classList.toggle('hidden', !next);
+    } catch (error) {
+      reportsStatus.textContent = error.message || '反馈加载失败，请重试';
+      reportsRetry.classList.remove('hidden');
+      reportsMore.classList.toggle('hidden', !append);
+    } finally {
+      reportsBusy = false;
+      reportsMore.removeAttribute('disabled');
     }
   }
+
+  reportsFilter.addEventListener('change', () => { reportsNext = null; void loadReports(); });
+  reportsMore.addEventListener('click', () => loadReports(true));
+  reportsRetry.addEventListener('click', () => loadReports(Boolean(reportsList.childElementCount && reportsNext)));
 
   void loadReviewed();
   void loadReports();

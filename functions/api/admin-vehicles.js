@@ -46,11 +46,44 @@ async function route(request, env) {
 
   if (method === 'GET') {
     if (url.searchParams.get('scope') === 'reports') {
-      const { results } = await db.prepare(`SELECT r.ID AS id, r.VEHICLE_ID AS vehicleId, r.USER_ID AS userId,
-          r.CONTENT AS content, r.WRITETIME AS writeTime, v.COMPANY AS company, v.MODEL AS model
+      const status = url.searchParams.get('status') ?? 'open';
+      if (!['open', 'resolved', 'all'].includes(status)) return jsonError('反馈状态筛选不正确', 400);
+      const rawLimit = url.searchParams.get('limit');
+      const limit = rawLimit === null ? 20 : Number(rawLimit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) return jsonError('反馈分页数量必须为 1–100', 400);
+
+      const cursor = url.searchParams.get('after');
+      let cursorTime = null;
+      let cursorId = null;
+      if (cursor !== null) {
+        const splitAt = cursor.lastIndexOf('|');
+        cursorTime = splitAt > 0 ? cursor.slice(0, splitAt) : '';
+        cursorId = splitAt > 0 ? Number(cursor.slice(splitAt + 1)) : NaN;
+        if (!cursorTime || !Number.isSafeInteger(cursorId) || cursorId <= 0 || cursorTime.length > 64) {
+          return jsonError('反馈分页游标格式不正确', 400);
+        }
+      }
+
+      const columns = `SELECT r.ID AS id, r.VEHICLE_ID AS vehicleId, r.USER_ID AS userId,
+          r.CONTENT AS content, r.STATUS AS status, r.WRITETIME AS writeTime,
+          r.RESOLVEDBY AS resolvedBy, r.RESOLVEDTIME AS resolvedTime, r.RESOLVENOTE AS resolveNote,
+          v.COMPANY AS company, v.BRANCH AS branch, v.SELFNO AS selfNo, v.MODEL AS model,
+          v.PLATE AS plate, v.PASS AS vehiclePass, reporter.NAME AS reporterName
         FROM VEHICLE_REPORT r LEFT JOIN VEHICLE v ON v.ID = r.VEHICLE_ID
-        WHERE r.STATUS = 'open' ORDER BY r.WRITETIME LIMIT 100`).all();
-      return json({ items: results });
+        LEFT JOIN USER reporter ON reporter.id = r.USER_ID`;
+      const statusClause = status === 'all' ? '' : ' WHERE r.STATUS = ?';
+      const cursorClause = cursor === null
+        ? ''
+        : `${statusClause ? ' AND' : ' WHERE'} (r.WRITETIME < ? OR (r.WRITETIME = ? AND r.ID < ?))`;
+      const bind = [];
+      if (status !== 'all') bind.push(status);
+      if (cursor !== null) bind.push(cursorTime, cursorTime, cursorId);
+      bind.push(limit + 1);
+      const { results } = await db.prepare(`${columns}${statusClause}${cursorClause}
+        ORDER BY r.WRITETIME DESC, r.ID DESC LIMIT ?`).bind(...bind).all();
+      const items = results.slice(0, limit);
+      const last = items.at(-1);
+      return json({ items, next: results.length > limit && last ? `${last.writeTime}|${last.id}` : null });
     }
     // 单条详情（审核页的已审核卡片进入详情页）：?id=<12 位车辆 ID>，不限制 PASS 状态。
     const detailId = url.searchParams.get('id');
@@ -89,12 +122,6 @@ async function route(request, env) {
   const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return jsonError('仅接受 JSON 请求', 415);
   const body = await request.json().catch(() => null);
-  if (body?.action === 'resolve-report') {
-    if (!Number.isSafeInteger(body.reportId) || body.reportId <= 0) return jsonError('反馈 ID 无效', 400);
-    const { meta } = await db.prepare("UPDATE VEHICLE_REPORT SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ? WHERE ID = ? AND STATUS = 'open'")
-      .bind(id, new Date().toISOString(), body.reportId).run();
-    return meta.changes === 1 ? json({ success: true }) : jsonError('反馈已处理或不存在', 409);
-  }
   if (typeof body?.id !== 'string' || !ID_PATTERN.test(body.id)
       || !['approve', 'reject'].includes(body.decision)) {
     return jsonError('请提供 12 位车辆 ID 和有效的审核操作', 400);

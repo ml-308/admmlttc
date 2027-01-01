@@ -46,8 +46,18 @@
             </hcw-card>
             <hcw-card class="mt-lg">
                 <hcw-card-title>待处理车辆反馈</hcw-card-title>
+                <label for="vehicleReportsFilter">反馈状态</label>
+                <select id="vehicleReportsFilter">
+                    <option value="open">待处理</option>
+                    <option value="resolved">已处理</option>
+                    <option value="all">全部</option>
+                </select>
                 <p id="vehicleReportsStatus" role="status">加载中…</p>
                 <div id="vehicleReportsList"></div>
+                <div class="vehicle-pagination">
+                    <hcw-button id="moreVehicleReportsBtn" flat class="hidden">加载更多</hcw-button>
+                    <hcw-button id="retryVehicleReportsBtn" flat class="hidden">重试</hcw-button>
+                </div>
             </hcw-card>
         </div>
 

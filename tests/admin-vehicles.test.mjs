@@ -31,6 +31,15 @@ const insert = sql.prepare(`INSERT INTO VEHICLE
 for (let i = 1; i <= 25; i++) {
   insert.run(vehicleId(i), `TESTVEHICLE${String(i).padStart(6, '0')}`, '<b>备注</b>', vehicleId(i));
 }
+sql.exec(`CREATE TABLE VEHICLE_REPORT (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT, VEHICLE_ID TEXT NOT NULL, USER_ID INTEGER NOT NULL,
+  CONTENT TEXT NOT NULL, STATUS TEXT NOT NULL, WRITETIME TEXT NOT NULL,
+  RESOLVEDBY INTEGER, RESOLVEDTIME TEXT, RESOLVENOTE TEXT
+)`);
+sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(1, vehicleId(1), 4, '<script>unsafe()</script>', 'open', '2026-01-03T00:00:00.000Z', null, null, null);
+sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(2, '999999999999', 4, '已处理反馈', 'resolved', '2026-01-04T00:00:00.000Z', 1, '2026-01-05T00:00:00.000Z', '已核实');
 const timestamp = '2026-01-02T00:00:00.000Z';
 sql.prepare('UPDATE VEHICLE SET PASS = 1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(2));
 sql.prepare('UPDATE VEHICLE SET PASS = -1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(3));
@@ -149,6 +158,28 @@ test('queue pages are pending-only, ordered, complete, and scoped to live DB rol
     reviewedBody.items.map(item => [item.id, item.pass, item.passer, item.passerName, item.writerName]),
     [[vehicleId(3), -1, 1, 'user1', 'user4'], [vehicleId(2), 1, 1, 'user1', 'user4']],
   );
+});
+
+test('vehicle reports are admin-only, filtered, stable-cursor paginated, and retain deleted vehicles', async () => {
+  const open = await call(tokens.get(1), { query: '?scope=reports&status=open' });
+  assert.equal(open.status, 200);
+  const openBody = await open.json();
+  assert.equal(open.headers.get('Cache-Control'), 'no-store');
+  assert.equal(openBody.items.length, 1);
+  assert.equal(openBody.items[0].id, 1);
+  assert.equal(openBody.items[0].company, '测试车队');
+  assert.equal(openBody.items[0].content, '<script>unsafe()</script>');
+  assert.equal(openBody.next, null);
+
+  const resolved = await call(tokens.get(3), { query: '?scope=reports&status=resolved' });
+  const resolvedBody = await resolved.json();
+  assert.equal(resolvedBody.items[0].vehicleId, '999999999999');
+  assert.equal(resolvedBody.items[0].company, null);
+  assert.equal(resolvedBody.items[0].resolveNote, '已核实');
+  assert.equal((await call(tokens.get(1), { query: '?scope=reports&status=unknown' })).status, 400);
+  assert.equal((await call(tokens.get(1), { query: '?scope=reports&limit=101' })).status, 400);
+  assert.equal((await call(tokens.get(1), { query: '?scope=reports&after=invalid' })).status, 400);
+  assert.equal((await call(null, { query: '?scope=reports' })).status, 401);
 });
 
 test('vehicle detail endpoint returns any status with submitter and reviewer names', async () => {
