@@ -361,19 +361,27 @@ function setup(session) {
         row.append(element('strong', `反馈 #${report.id} · ${vehicleSummary || (report.vehicleId ? '关联车辆已删除' : '车辆未知')}`));
         row.append(element('p', report.content));
         row.append(element('small', `车辆 ID ${report.vehicleId || '—'} · 报告人 ${report.reporterName || report.userId} · ${report.writeTime}`));
-        row.append(element('small', `状态：${report.status === 'resolved' ? '已处理' : '待处理'}`));
-        if (report.status === 'resolved') {
+        const reportState = report.workflowStatus === 'completed' ? '修改已通过并已通知报告用户'
+          : report.workflowStatus === 'dismissed' ? '反馈未采纳'
+            : report.workflowStatus === 'author-action' ? '等待作者修改'
+              : report.workflowStatus === 'author-resubmitted' ? '作者已提交，待复核'
+            : report.workflowStatus === 'author-action' ? '等待作者修改' : '待管理员审核';
+        row.append(element('small', `状态：${reportState}`));
+        if (report.workflowStatus === 'completed' || report.workflowStatus === 'dismissed') {
           row.append(element('small', `处理时间 ${report.resolvedTime || '—'}${report.resolveNote ? ` · ${report.resolveNote}` : ''}`));
-        } else {
+        } else if (!['author-action', 'completed', 'dismissed'].includes(report.workflowStatus)) {
           const actions = element('div', null, 'review-actions');
-          for (const [decision, label] of [['verified', '核实并转交用户'], ['not-actionable', '不采纳']]) {
+          const decisions = report.workflowStatus === 'author-resubmitted'
+            ? [['verified', '修改通过并上线'], ['needs-changes', '仍需修改']]
+            : [['verified', '核实并通知作者'], ['not-actionable', '不采纳']];
+          for (const [decision, label] of decisions) {
             const button = element('hcw-button', label);
             button.setAttribute('flat', '');
             if (decision === 'verified') button.setAttribute('primary', '');
             button.addEventListener('click', async () => {
               if (button.hasAttribute('disabled')) return;
               let note = '';
-              if (decision === 'verified') {
+              if (decision !== 'not-actionable') {
                 const input = await showPrompt({
                   text: '填写给用户的审核结果/转交说明（最多 500 字）：',
                   buttons: ['提交', '取消'], button_style: ['primary', ''], input_is_area: true,

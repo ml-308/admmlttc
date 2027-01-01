@@ -34,13 +34,13 @@ for (let i = 1; i <= 25; i++) {
 }
 sql.exec(`CREATE TABLE VEHICLE_REPORT (
   ID INTEGER PRIMARY KEY AUTOINCREMENT, VEHICLE_ID TEXT NOT NULL, USER_ID INTEGER NOT NULL,
-  CONTENT TEXT NOT NULL, STATUS TEXT NOT NULL, WRITETIME TEXT NOT NULL,
-  RESOLVEDBY INTEGER, RESOLVEDTIME TEXT, RESOLVENOTE TEXT
+  CONTENT TEXT NOT NULL, STATUS TEXT NOT NULL, RESOLUTION TEXT, WORKFLOW_STATUS TEXT NOT NULL DEFAULT 'pending-review',
+  WRITETIME TEXT NOT NULL, RESOLVEDBY INTEGER, RESOLVEDTIME TEXT, RESOLVENOTE TEXT
 )`);
 sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(1, vehicleId(1), 4, '<script>unsafe()</script>', 'open', '2026-01-03T00:00:00.000Z', null, null, null);
-sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(2, '999999999999', 4, '已处理反馈', 'resolved', new Date().toISOString(), 1, new Date(Date.now() - 2 * 86400000).toISOString(), '已核实');
+sql.prepare(`INSERT INTO VEHICLE_REPORT (ID, VEHICLE_ID, USER_ID, CONTENT, STATUS, RESOLUTION, WORKFLOW_STATUS, WRITETIME, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(2, '999999999999', 4, '已处理反馈', 'resolved', 'not-actionable', 'dismissed', new Date().toISOString(), 1, new Date(Date.now() - 2 * 86400000).toISOString(), '已核实');
 const timestamp = '2026-01-02T00:00:00.000Z';
 sql.prepare('UPDATE VEHICLE SET PASS = 1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(2));
 sql.prepare('UPDATE VEHICLE SET PASS = -1, PASSER = 1, PASSTIME = ? WHERE ID = ?').run(timestamp, vehicleId(3));
@@ -55,10 +55,15 @@ const env = {
         first: async () => statement.get(...args),
         all: async () => ({ results: statement.all(...args) }),
         run: async () => {
-          if (query.startsWith('UPDATE VEHICLE SET')) updateCalls++;
+          if (query.startsWith('UPDATE VEHICLE SET PASS = ?, PASSER = ?, PASSTIME = ?')) updateCalls++;
           return { meta: statement.run(...args) };
         },
       }) };
+    },
+    async batch(statements) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
     },
   },
 };
@@ -168,8 +173,10 @@ test('resolved reports are deleted only after three days', async () => {
   const recentTime = new Date(now - 2 * 86400000).toISOString();
   sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDTIME)
     VALUES (?, ?, ?, 'resolved', ?, ?)`).run(vehicleId(4), 4, 'expired', oldTime, oldTime);
+  sql.prepare("UPDATE VEHICLE_REPORT SET WORKFLOW_STATUS = 'completed' WHERE CONTENT = 'expired'").run();
   sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME, RESOLVEDTIME)
     VALUES (?, ?, ?, 'resolved', ?, ?)`).run(vehicleId(5), 4, 'recent', recentTime, recentTime);
+  sql.prepare("UPDATE VEHICLE_REPORT SET WORKFLOW_STATUS = 'completed' WHERE CONTENT = 'recent'").run();
   sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME)
     VALUES (?, ?, ?, 'open', ?)`).run(vehicleId(6), 4, 'open', oldTime);
 
@@ -185,22 +192,34 @@ test('resolved reports are deleted only after three days', async () => {
 test('vehicle report review resolves only the selected report with server-side reviewer metadata', async () => {
   const token = tokens.get(1);
   const inserted = sql.prepare(`INSERT INTO VEHICLE_REPORT (VEHICLE_ID, USER_ID, CONTENT, STATUS, WRITETIME)
-    VALUES (?, ?, ?, 'open', ?)`).run(vehicleId(1), 4, '审核目标反馈', new Date().toISOString());
+    VALUES (?, ?, ?, 'open', ?)`).run(vehicleId(2), 4, '审核目标反馈', new Date().toISOString());
   const reportId = Number(inserted.lastInsertRowid);
-  const before = sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(1)).PASS;
+  const before = sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(2)).PASS;
   const response = await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'resolve-report', reportId, decision: 'verified', note: '已核实，已转交维护' }) });
   assert.equal(response.status, 200);
-  const report = sql.prepare('SELECT STATUS, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE FROM VEHICLE_REPORT WHERE ID = ?').get(reportId);
-  assert.equal(report.STATUS, 'resolved');
+  const report = sql.prepare('SELECT STATUS, RESOLUTION, WORKFLOW_STATUS, RESOLVEDBY, RESOLVEDTIME, RESOLVENOTE FROM VEHICLE_REPORT WHERE ID = ?').get(reportId);
+  assert.equal(report.STATUS, 'open');
+  assert.equal(report.RESOLUTION, 'verified');
+  assert.equal(report.WORKFLOW_STATUS, 'author-action');
   assert.equal(report.RESOLVEDBY, 1);
   assert.ok(Number.isFinite(Date.parse(report.RESOLVEDTIME)));
-  assert.equal(report.RESOLVENOTE, '已核实并转交维护：已核实，已转交维护');
-  assert.equal(sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(1)).PASS, before);
+  assert.equal(report.RESOLVENOTE, '已核实，车辆已下架并通知作者修改：已核实，已转交维护');
+  updateCalls = 0;
+  assert.equal(sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(2)).PASS, 0);
   assert.equal((await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'resolve-report', reportId, decision: 'not-actionable' }) })).status, 409);
   assert.equal((await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'resolve-report', reportId: 2, decision: 'verified', note: 'x'.repeat(501) }) })).status, 400);
+
+  sql.prepare("UPDATE VEHICLE_REPORT SET WORKFLOW_STATUS = 'author-resubmitted' WHERE ID = ?").run(reportId);
+  const approved = await call(token, { method: 'PATCH', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'resolve-report', reportId, decision: 'verified', note: '已复核通过' }) });
+  assert.equal(approved.status, 200);
+  assert.equal(sql.prepare('SELECT PASS FROM VEHICLE WHERE ID = ?').get(vehicleId(2)).PASS, 1);
+  const completed = sql.prepare('SELECT STATUS, WORKFLOW_STATUS FROM VEHICLE_REPORT WHERE ID = ?').get(reportId);
+  assert.equal(completed.STATUS, 'resolved');
+  assert.equal(completed.WORKFLOW_STATUS, 'completed');
 });
 
 test('vehicle reports are admin-only, filtered, stable-cursor paginated, and retain deleted vehicles', async () => {
@@ -209,9 +228,10 @@ test('vehicle reports are admin-only, filtered, stable-cursor paginated, and ret
   const openBody = await open.json();
   assert.equal(open.headers.get('Cache-Control'), 'no-store');
   assert.equal(openBody.items.length, 1);
-  assert.equal(openBody.items[0].id, 1);
-  assert.equal(openBody.items[0].company, '测试车队');
-  assert.equal(openBody.items[0].content, '<script>unsafe()</script>');
+  const firstReport = openBody.items.find(item => item.content === '<script>unsafe()</script>');
+  assert.ok(firstReport);
+  assert.equal(firstReport.id, 1);
+  assert.equal(firstReport.company, '测试车队');
   assert.equal(openBody.next, null);
 
   const resolved = await call(tokens.get(3), { query: '?scope=reports&status=resolved' });

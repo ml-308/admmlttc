@@ -49,8 +49,12 @@ const EMPTY_TEXT = {
 
 /** RESOLUTION 取值 → 展示文案（与接口契约一致：restored / returned） */
 const RESOLUTION_TEXT = {
-  restored: '恢复上线',
-  returned: '返还写入者'
+  restored: '管理员恢复上线',
+  returned: '已核实，返还作者修改',
+  'author-resubmitted': '作者已重新提交，待复核',
+  corrected: '修改已通过并上线',
+  verified: '已核实',
+  'not-actionable': '未发现需修改问题'
 };
 
 /** 当前筛选（默认「待处理」） */
@@ -119,13 +123,16 @@ function setActiveFilter(status) {
  */
 function createReportCard(r) {
   const isOpen = (r.STATUS || 'open') === 'open';
+  const needsAuthor = isOpen && r.RESOLUTION === 'returned';
+  const awaitingReview = isOpen && r.RESOLUTION === 'author-resubmitted';
+  const canReview = isOpen && !needsAuthor;
   const card = el('div', 'report-item');
 
   // 头部：时刻表(#ID · 城市 · 线路) + 状态徽标
   const header = el('div', 'report-item-header');
   header.appendChild(el('span', '', `#${r.TID || '未知'} · ${r.CITY || '未知城市'} · ${r.WAY || '未知线路'}`));
-  header.appendChild(el('span', isOpen ? 'report-status report-status--open' : 'report-status report-status--handled',
-    isOpen ? '待处理' : '已处理'));
+  const stateText = needsAuthor ? '等待作者修改' : awaitingReview ? '作者已提交，待复核' : isOpen ? '待处理' : '已处理';
+  header.appendChild(el('span', isOpen ? 'report-status report-status--open' : 'report-status report-status--handled', stateText));
   card.appendChild(header);
 
   // 起终点
@@ -158,38 +165,21 @@ function createReportCard(r) {
     card.appendChild(info);
   }
 
-  // 每条反馈分别审核，反馈审核本身不修改时刻表状态。
-  if (isOpen) {
+  // 每条反馈分别审核；已返还作者时只等待修改，避免重复审核。
+  if (canReview) {
     const actions = el('div', 'review-actions');
     const reviewBtn = document.createElement('hcw-button');
     reviewBtn.setAttribute('primary', '');
     reviewBtn.setAttribute('flat', '');
-    reviewBtn.textContent = '核实并反馈用户';
-    reviewBtn.addEventListener('click', () => handleReportReview(r, 'verified'));
+    const reviewDecision = awaitingReview ? 'approved' : 'verified';
+    reviewBtn.textContent = awaitingReview ? '修改通过并上线' : '核实错误并返还作者';
+    reviewBtn.addEventListener('click', () => handleReportReview(r, reviewDecision));
     const dismissBtn = document.createElement('hcw-button');
     dismissBtn.setAttribute('flat', '');
-    dismissBtn.textContent = '不采纳';
-    dismissBtn.addEventListener('click', () => handleReportReview(r, 'not-actionable'));
+    dismissBtn.textContent = awaitingReview ? '仍需修改' : '不采纳';
+    dismissBtn.addEventListener('click', () => handleReportReview(r, awaitingReview ? 'needs-changes' : 'not-actionable'));
     actions.append(reviewBtn, dismissBtn);
     card.appendChild(actions);
-
-    // 下方两项是独立的时刻表审核操作，不会被反馈审核自动触发。
-    const timetableActions = el('div', 'review-actions');
-    const restoreBtn = document.createElement('hcw-button');
-    restoreBtn.setAttribute('primary', '');
-    restoreBtn.setAttribute('flat', '');
-    restoreBtn.textContent = '恢复上线';
-    restoreBtn.addEventListener('click', () => handleRestore(r));
-
-    const returnBtn = document.createElement('hcw-button');
-    returnBtn.setAttribute('variant', 'warning');
-    returnBtn.setAttribute('flat', '');
-    returnBtn.textContent = '返还时刻表写入者';
-    returnBtn.addEventListener('click', () => handleReturn(r));
-
-    timetableActions.appendChild(restoreBtn);
-    timetableActions.appendChild(returnBtn);
-    card.appendChild(timetableActions);
   }
 
   return card;
@@ -272,8 +262,8 @@ async function loadReports() {
 async function handleReportReview(r, decision) {
   if (busy) return;
   const note = await showPrompt({
-    text: decision === 'verified'
-      ? '填写给反馈用户的审核结果（最多 500 字）：'
+    text: ['verified', 'approved', 'needs-changes'].includes(decision)
+      ? '填写作者/反馈用户可见的审核说明（最多 500 字）：'
       : '填写不采纳原因（最多 500 字）：',
     buttons: ['提交审核', '取消'], button_style: ['primary', ''], input_is_area: true,
     input_attrs: { maxlength: '500', placeholder: '说明核查结果及后续处理情况' }
@@ -298,7 +288,11 @@ async function submitReportReview(r, decision, note) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `审核失败（HTTP ${res.status}）`);
-    showMessage('反馈已审核并记录，主站用户收件箱接口接入后可向报告人展示结果', false);
+    showMessage(data.resolution === 'corrected'
+      ? '时刻表复核通过并上线，已记录反馈处理结果'
+      : data.resolution === 'returned'
+        ? '已返还作者修改，时刻表下架并等待作者重新提交'
+        : '反馈已审核并记录', false);
     await loadReports();
   } catch (error) {
     showMessage(error.message || '审核失败，请重试', true);

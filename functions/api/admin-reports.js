@@ -137,18 +137,64 @@ export async function onRequestPost({ request, env }) {
 
     const action = body.action;
     if (action === 'review-report') {
-      if (!['verified', 'not-actionable'].includes(body.decision)) {
+      if (!['verified', 'not-actionable', 'approved', 'needs-changes'].includes(body.decision)) {
         return jsonError('反馈审核结论无效', 400);
       }
       const note = typeof body.note === 'string' ? body.note.trim() : '';
       if (note.length > 500) return jsonError('处理说明不能超过 500 字', 400);
-      const resolution = body.decision;
+      const reviewer = auth.payload.email || '管理员';
       const resolvedTime = new Date().toISOString();
+      const report = await env.mlttcd.prepare('SELECT TID, RESOLUTION FROM TIMETABLE_REPORT WHERE ID = ? AND STATUS = \'open\' AND COALESCE(RESOLUTION, \'\') IN (\'\', \'returned\', \'author-resubmitted\')')
+        .bind(reportId).first();
+      if (!report) return jsonError('反馈已审核或不存在', 409);
+      if (['approved', 'needs-changes'].includes(body.decision)) {
+        if (report.RESOLUTION !== 'author-resubmitted') return jsonError('该反馈尚未等待作者修改后复核', 409);
+        if (body.decision === 'needs-changes') {
+          const [timetableResult, reportResult] = await env.mlttcd.batch([
+            env.mlttcd.prepare(`UPDATE TIMETABLE SET PASS = 0, BACK = 1, PASSER = ? WHERE ID = ? AND PASS = 0`)
+              .bind(reviewer, report.TID),
+            env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT SET RESOLUTION = 'returned', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+              WHERE ID = ? AND STATUS = 'open' AND RESOLUTION = 'author-resubmitted'
+                AND EXISTS (SELECT 1 FROM TIMETABLE WHERE ID = ? AND PASS = 0 AND BACK = 1 AND PASSER = ?)`)
+              .bind(reviewer, resolvedTime, note || '修改仍需完善，请根据说明再次修改', reportId, report.TID, reviewer),
+          ]);
+          if (!timetableResult?.meta?.changes || !reportResult?.meta?.changes) return jsonError('时刻表或反馈状态已变化，请刷新后重试', 409);
+          return json({ success: true, status: 'open', resolution: 'returned', resolvedTime });
+        }
+        if (body.decision === 'approved') {
+          const [timetableResult, reportResult] = await env.mlttcd.batch([
+            env.mlttcd.prepare(`UPDATE TIMETABLE SET PASS = 1, BACK = 0, PASSER = ?
+              WHERE ID = ? AND PASS = 0 AND BACK = 1
+                AND EXISTS (SELECT 1 FROM TIMETABLE_REPORT WHERE ID = ? AND STATUS = 'open' AND RESOLUTION = 'author-resubmitted')`)
+              .bind(reviewer, report.TID, reportId),
+            env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLUTION = 'corrected', RESOLVENOTE = ?
+              WHERE ID = ? AND STATUS = 'open' AND RESOLUTION = 'author-resubmitted'
+                AND EXISTS (SELECT 1 FROM TIMETABLE WHERE ID = ? AND PASS = 1 AND BACK = 0 AND PASSER = ?)`)
+              .bind(reviewer, resolvedTime, note || '作者已完成修改，时刻表复核通过并已上线', reportId, report.TID, reviewer),
+          ]);
+          if (!timetableResult?.meta?.changes || !reportResult?.meta?.changes) return jsonError('时刻表或反馈状态已变化，请刷新后重试', 409);
+          return json({ success: true, status: 'resolved', resolution: 'corrected', resolvedTime });
+        }
+        if (body.decision !== 'verified') return jsonError('该审核结论不适用于当前状态', 400);
+      const resolutionNote = note || '管理员已核实错误，时刻表已下架并返还作者修改';
+        const [timetableResult, reportResult] = await env.mlttcd.batch([
+          env.mlttcd.prepare(`UPDATE TIMETABLE SET PASS = 0, BACK = 1, PASSER = ?
+            WHERE ID = ? AND PASS = 1
+              AND EXISTS (SELECT 1 FROM TIMETABLE_REPORT WHERE ID = ? AND STATUS = 'open' AND COALESCE(RESOLUTION, '') = '')`)
+            .bind(reviewer, report.TID, reportId),
+          env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT SET RESOLUTION = 'returned', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+            WHERE ID = ? AND STATUS = 'open' AND COALESCE(RESOLUTION, '') = ''
+              AND EXISTS (SELECT 1 FROM TIMETABLE WHERE ID = ? AND PASS = 0 AND BACK = 1 AND PASSER = ?)`)
+            .bind(reviewer, resolvedTime, resolutionNote, reportId, report.TID, reviewer),
+        ]);
+        if (!timetableResult?.meta?.changes || !reportResult?.meta?.changes) return jsonError('时刻表或反馈状态已变化，请刷新后重试', 409);
+        return json({ success: true, status: 'open', resolution: 'returned', resolvedTime });
+      }
       const { meta } = await env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT
-        SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLUTION = ?, RESOLVENOTE = ?
-        WHERE ID = ? AND STATUS = 'open'`)
-        .bind(auth.payload.email || '管理员', resolvedTime, resolution, note || null, reportId).run();
-      return meta.changes === 1 ? json({ success: true, status: 'resolved', resolution, resolvedTime })
+        SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLUTION = 'not-actionable', RESOLVENOTE = ?
+        WHERE ID = ? AND STATUS = 'open' AND COALESCE(RESOLUTION, '') IN ('', 'author-resubmitted')`)
+        .bind(reviewer, resolvedTime, note || '管理员核实后未发现需要修改的问题', reportId).run();
+      return meta.changes === 1 ? json({ success: true, status: 'resolved', resolution: 'not-actionable', resolvedTime })
         : jsonError('反馈已审核或不存在', 409);
     }
     if (action !== 'restore' && action !== 'return') {

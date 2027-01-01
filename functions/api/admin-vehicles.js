@@ -67,7 +67,8 @@ async function route(request, env) {
       }
 
       const columns = `SELECT r.ID AS id, r.VEHICLE_ID AS vehicleId, r.USER_ID AS userId,
-          r.CONTENT AS content, r.STATUS AS status, r.WRITETIME AS writeTime,
+          r.CONTENT AS content, r.STATUS AS status, r.RESOLUTION AS resolution,
+          r.WORKFLOW_STATUS AS workflowStatus, r.WRITETIME AS writeTime,
           r.RESOLVEDBY AS resolvedBy, r.RESOLVEDTIME AS resolvedTime, r.RESOLVENOTE AS resolveNote,
           v.COMPANY AS company, v.BRANCH AS branch, v.SELFNO AS selfNo, v.MODEL AS model,
           v.PLATE AS plate, v.PASS AS vehiclePass, reporter.NAME AS reporterName
@@ -126,18 +127,62 @@ async function route(request, env) {
   const body = await request.json().catch(() => null);
   if (body?.action === 'resolve-report') {
     if (!Number.isSafeInteger(body.reportId) || body.reportId <= 0
-        || !['verified', 'not-actionable'].includes(body.decision)) {
+        || !['verified', 'not-actionable', 'needs-changes'].includes(body.decision)) {
       return jsonError('反馈处理参数无效', 400);
     }
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (note.length > 500) return jsonError('处理说明不能超过 500 字', 400);
-    const decisionLabel = body.decision === 'verified' ? '已核实并转交维护' : '未发现需要修改的问题';
+    const now = new Date().toISOString();
+    const decisionLabel = body.decision === 'verified' ? '已核实，车辆已下架并通知作者修改'
+      : body.decision === 'needs-changes' ? '修改仍需完善' : '未发现需要修改的问题';
     const resolutionNote = note ? `${decisionLabel}：${note}` : decisionLabel;
+    if (body.decision !== 'not-actionable') {
+      const report = await db.prepare('SELECT VEHICLE_ID, WORKFLOW_STATUS FROM VEHICLE_REPORT WHERE ID = ? AND STATUS = \'open\'')
+        .bind(body.reportId).first();
+      if (!report) return jsonError('反馈已处理或不存在', 409);
+      if (report.WORKFLOW_STATUS === 'author-resubmitted' && body.decision === 'needs-changes') {
+        const { meta } = await db.prepare(`UPDATE VEHICLE_REPORT
+          SET WORKFLOW_STATUS = 'author-action', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+          WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'author-resubmitted'`)
+          .bind(id, now, note || '修改仍需完善，请根据说明再次修改', body.reportId).run();
+        return meta.changes === 1 ? json({ success: true, status: 'open', workflowStatus: 'author-action' })
+          : jsonError('反馈状态已变化，请刷新后重试', 409);
+      }
+      if (report.WORKFLOW_STATUS === 'author-resubmitted' && body.decision === 'verified') {
+        const [vehicleResult, reportResult] = await db.batch([
+          db.prepare(`UPDATE VEHICLE SET PASS = 1, PASSER = ?, PASSTIME = ?
+            WHERE ID = ? AND PASS = 0 AND EXISTS (SELECT 1 FROM VEHICLE_REPORT WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'author-resubmitted')`)
+            .bind(id, now, report.VEHICLE_ID, body.reportId),
+          db.prepare(`UPDATE VEHICLE_REPORT SET STATUS = 'resolved', WORKFLOW_STATUS = 'completed',
+            RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+            WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'author-resubmitted'
+              AND EXISTS (SELECT 1 FROM VEHICLE WHERE ID = ? AND PASS = 1 AND PASSER = ? AND PASSTIME = ?)`)
+            .bind(id, now, resolutionNote, body.reportId, report.VEHICLE_ID, id, now),
+        ]);
+        if (!vehicleResult?.meta?.changes || !reportResult?.meta?.changes) return jsonError('车辆状态或反馈已变化，请刷新后重试', 409);
+        return json({ success: true, status: 'resolved', workflowStatus: 'completed' });
+      }
+      if (body.decision !== 'verified') {
+        return jsonError('该审核结论不适用于当前状态', 400);
+      }
+      const [vehicleResult, reportResult] = await db.batch([
+        db.prepare(`UPDATE VEHICLE SET PASS = 0, PASSER = NULL, PASSTIME = NULL
+          WHERE ID = ? AND PASS = 1 AND EXISTS (SELECT 1 FROM VEHICLE_REPORT WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'pending-review')`)
+          .bind(report.VEHICLE_ID, body.reportId),
+        db.prepare(`UPDATE VEHICLE_REPORT SET RESOLUTION = 'verified', WORKFLOW_STATUS = 'author-action',
+          RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+          WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'pending-review'
+            AND EXISTS (SELECT 1 FROM VEHICLE WHERE ID = ? AND PASS = 0 AND PASSER IS NULL AND PASSTIME IS NULL)`)
+          .bind(id, now, resolutionNote, body.reportId, report.VEHICLE_ID),
+      ]);
+      if (!vehicleResult?.meta?.changes || !reportResult?.meta?.changes) return jsonError('车辆状态或反馈已变化，请刷新后重试', 409);
+      return json({ success: true, status: 'open', workflowStatus: 'author-action' });
+    }
     const { meta } = await db.prepare(`UPDATE VEHICLE_REPORT
-      SET STATUS = 'resolved', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
-      WHERE ID = ? AND STATUS = 'open'`)
-      .bind(id, new Date().toISOString(), resolutionNote, body.reportId).run();
-    return meta.changes === 1 ? json({ success: true }) : jsonError('反馈已处理或不存在', 409);
+      SET STATUS = 'resolved', RESOLUTION = 'not-actionable', WORKFLOW_STATUS = 'dismissed', RESOLVEDBY = ?, RESOLVEDTIME = ?, RESOLVENOTE = ?
+      WHERE ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'pending-review'`)
+      .bind(id, now, resolutionNote, body.reportId).run();
+    return meta.changes === 1 ? json({ success: true, status: 'resolved' }) : jsonError('反馈已处理或不存在', 409);
   }
   if (typeof body?.id !== 'string' || !ID_PATTERN.test(body.id)
       || !['approve', 'reject'].includes(body.decision)) {
@@ -148,7 +193,13 @@ async function route(request, env) {
   const { meta } = await db.prepare(
     'UPDATE VEHICLE SET PASS = ?, PASSER = ?, PASSTIME = ? WHERE ID = ? AND PASS = 0',
   ).bind(pass, id, new Date().toISOString(), body.id).run();
-  return meta.changes === 1 ? json({ success: true }) : jsonError('此记录已处理或已不存在', 409);
+  if (meta.changes !== 1) return jsonError('此记录已处理或已不存在', 409);
+  if (pass === 1) {
+    await db.prepare(`UPDATE VEHICLE_REPORT SET STATUS = 'resolved', WORKFLOW_STATUS = 'completed', RESOLVEDTIME = ?
+      WHERE VEHICLE_ID = ? AND STATUS = 'open' AND WORKFLOW_STATUS = 'author-resubmitted'`)
+      .bind(new Date().toISOString(), body.id).run();
+  }
+  return json({ success: true });
 }
 
 export async function onRequest({ request, env }) {

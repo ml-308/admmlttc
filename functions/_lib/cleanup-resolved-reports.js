@@ -8,21 +8,19 @@ const RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 export async function cleanupResolvedReports(db, now = Date.now()) {
   const cutoff = new Date(now - RETENTION_MS).toISOString();
   const tables = [
-    ['TIMETABLE_REPORT', 'RESOLVEDTIME'],
-    ['VEHICLE_REPORT', 'RESOLVEDTIME'],
+    { name: 'TIMETABLE_REPORT', predicate: "STATUS = 'resolved' AND RESOLVEDTIME IS NOT NULL AND RESOLVEDTIME <= ?" },
+    { name: 'VEHICLE_REPORT', predicate: "STATUS = 'resolved' AND WORKFLOW_STATUS IN ('completed', 'dismissed') AND RESOLVEDTIME IS NOT NULL AND RESOLVEDTIME <= ?" },
   ];
   const results = {};
 
-  for (const [table, completedAt] of tables) {
+  for (const { name, predicate } of tables) {
     try {
-      const result = await db.prepare(
-        `DELETE FROM ${table} WHERE STATUS = 'resolved' AND ${completedAt} IS NOT NULL AND ${completedAt} <= ?`,
-      ).bind(cutoff).run();
-      results[table] = result.meta?.changes ?? 0;
+      const result = await db.prepare(`DELETE FROM ${name} WHERE ${predicate}`).bind(cutoff).run();
+      results[name] = result.meta?.changes ?? 0;
     } catch (error) {
       // Either report table may be an optional migration in this deployment.
-      console.warn(`Resolved report cleanup skipped for ${table}:`, error?.name || 'query failed');
-      results[table] = null;
+      console.warn(`Resolved report cleanup skipped for ${name}:`, error?.name || 'query failed');
+      results[name] = null;
     }
   }
 

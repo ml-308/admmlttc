@@ -98,12 +98,19 @@ export async function onRequestPost({ request, env }) {
 
     // ── 通过：PASS=1 + 记录审核人，并清除驳回标记（不改动 SPECIAL）──
     if (action === 'approve' || (!action && Number(pass) === 1)) {
-      const result = await env.mlttcd.prepare(
-        `UPDATE TIMETABLE SET PASS = 1, PASSER = ?, BACK = 0
-         WHERE ID = ?`
-      ).bind(passer || '管理员', id).run();
+      const approvedAt = new Date().toISOString();
+      const [result] = await env.mlttcd.batch([
+        env.mlttcd.prepare(
+          `UPDATE TIMETABLE SET PASS = 1, PASSER = ?, BACK = 0 WHERE ID = ?`
+        ).bind(passer || '管理员', id),
+        env.mlttcd.prepare(`UPDATE TIMETABLE_REPORT
+          SET STATUS = 'resolved', RESOLUTION = 'corrected', RESOLVEDTIME = ?
+          WHERE TID = ? AND STATUS = 'open' AND RESOLUTION IN ('returned', 'author-resubmitted')
+            AND EXISTS (SELECT 1 FROM TIMETABLE WHERE ID = ? AND PASS = 1 AND PASSER = ?)`)
+          .bind(approvedAt, id, id, passer || '管理员'),
+      ]);
 
-      if (!result.meta || result.meta.changes === 0) {
+      if (!result?.meta || result.meta.changes === 0) {
         return jsonError('记录不存在', 404);
       }
 
