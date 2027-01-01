@@ -23,10 +23,15 @@ export async function onRequestPost({ request, env }) {
   try {
     // Fail clearly when the Pages test environment is missing required bindings.
     // Otherwise the D1 access/signing operation below is caught as a misleading 500.
-    if (!env?.mlttcd || typeof env.mlttcd.prepare !== 'function' ||
-        typeof env.JWT_SECRET !== 'string' || !env.JWT_SECRET.trim()) {
-      console.error('管理员登录配置错误：缺少 mlttcd D1 绑定或 JWT_SECRET');
-      return jsonFail('登录服务配置错误，请检查测试环境绑定', 503);
+    if (!env?.mlttcd || typeof env.mlttcd.prepare !== 'function') {
+      console.error('管理员登录配置错误：缺少有效的 mlttcd D1 绑定');
+      return json({ success: false, code: 'LOGIN_D1_BINDING_MISSING', stage: 'configuration',
+        message: '登录服务配置错误：测试环境未配置有效的 mlttcd D1 数据库绑定' }, 503);
+    }
+    if (typeof env.JWT_SECRET !== 'string' || !env.JWT_SECRET.trim()) {
+      console.error('管理员登录配置错误：JWT_SECRET 未配置或为空');
+      return json({ success: false, code: 'LOGIN_JWT_SECRET_MISSING', stage: 'configuration',
+        message: '登录服务配置错误：当前环境的 JWT_SECRET 未配置或为空' }, 503);
     }
 
     // ── 解析并校验请求体 ──────────────────────────────────
@@ -94,6 +99,18 @@ export async function onRequestPost({ request, env }) {
   } catch (error) {
     // Log the failing operation without recording credentials or user data.
     console.error(`管理员登录错误（阶段：${stage}）:`, error);
-    return jsonFail('服务器错误', 500);
+    const stageMessages = {
+      request: '请求处理',
+      'parse-request': '解析登录请求',
+      'database-query': '查询用户数据库（检查 USER 表及 id/email/NAME/password/adm/TAK 字段）',
+      'password-verification': '验证密码哈希（检查 password 存储格式与 Web Crypto 支持）',
+      'jwt-signing': '签发登录令牌（检查 JWT_SECRET 与 Web Crypto 支持）'
+    };
+    return json({
+      success: false,
+      code: `LOGIN_${stage.replace(/-/g, '_').toUpperCase()}_FAILED`,
+      stage,
+      message: `登录失败：${stageMessages[stage] || '未知处理阶段'}发生错误，请查看 Functions 日志获取详细异常。`
+    }, 500);
   }
 }
