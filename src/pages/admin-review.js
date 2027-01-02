@@ -362,9 +362,9 @@ rejectBtn.addEventListener('click', async () => {
 reviewBackBtn.addEventListener('click', backToEntrance);
 
 // ─── 导航 ────────────────────────────────────
-backBtn.addEventListener('click', () => window.location.href = '/admin.html');
+backBtn?.addEventListener('click', () => window.location.href = '/admin.html');
 
-logoutBtn.addEventListener('click', () => {
+logoutBtn?.addEventListener('click', () => {
   // 清理 admin_token / admin_email / admin_logged_in
   clearAdminSession();
   window.location.href = '/index.html';

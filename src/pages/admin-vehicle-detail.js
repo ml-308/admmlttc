@@ -1,4 +1,4 @@
-import { getAdminEmail, getAdminToken, requireAdminSession } from '../core/auth.js';
+import { clearAdminSession, getAdminEmail, getAdminToken, requireAdminSession } from '../core/auth.js';
 import { VEHICLE_REVIEW_ROLE } from '../../lib/vehicle-review.mjs';
 import {
   VEHICLE_META_FIELDS, VEHICLE_REVIEW_FIELDS, appendVehicleSections, createMetaRow,
@@ -22,8 +22,9 @@ function init(session) {
   const show = (node, visible) => node.classList.toggle('hidden', !visible);
 
   byId('adminEmailDisplay').textContent = session.email || getAdminEmail();
-  byId('back-btn').addEventListener('click', () => { window.location.href = BACK_PAGE; });
+  byId('back-btn')?.addEventListener('click', () => { window.location.href = BACK_PAGE; });
   byId('detail-back-btn').addEventListener('click', () => { window.location.href = BACK_PAGE; });
+  byId('logoutBtn')?.addEventListener('click', () => { clearAdminSession(); window.location.href = '/index.html'; });
   byId('detail-retry-btn').addEventListener('click', loadDetail);
 
   function showError(message) {

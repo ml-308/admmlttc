@@ -27,13 +27,23 @@ const profileError = document.getElementById('profileError');
 const profileName = document.getElementById('profileName');
 const profileEmail = document.getElementById('profileEmail');
 const profileRole = document.getElementById('profileRole');
+const profileRoleText = document.getElementById('profileRoleText');
+const profileAccountId = document.getElementById('profileAccountId');
+const profileCity = document.getElementById('profileCity');
+const profileRegDate = document.getElementById('profileRegDate');
+const profileAvatar = document.getElementById('profileAvatar');
 const vehicleReviewEntry = document.getElementById('vehicleReviewEntry');
 
 if (vehicleOnly) {
-  document.getElementById('adminStatsCard').classList.add('hidden');
+  document.getElementById('adminStatsCard')?.classList.add('hidden');
   document.querySelectorAll('.dashboard-btn').forEach(btn => {
     if (btn !== vehicleReviewEntry) btn.classList.add('hidden');
   });
+}
+
+function initialOf(value) {
+  const text = String(value ?? '').trim();
+  return text ? text.slice(0, 1).toUpperCase() : '管';
 }
 
 // ─── 加载管理员信息 ──────────────────────────
@@ -55,12 +65,23 @@ async function loadProfile() {
     const data = await res.json();
     const user = data.user || data;
 
-    profileName.textContent = user.NAME || '未设置';
+    const displayName = user.NAME || '未设置';
+    profileName.textContent = displayName;
     profileEmail.textContent = user.email || '—';
+    if (profileAccountId) profileAccountId.textContent = user.id ? String(user.id) : '—';
+    if (profileCity) profileCity.textContent = user.city || '未设置';
+    if (profileRegDate) profileRegDate.textContent = user.registertime || '—';
+    if (profileAvatar) profileAvatar.textContent = initialOf(displayName !== '未设置' ? displayName : user.email);
+
+    const headerName = document.getElementById('adminNameDisplay');
+    if (headerName && displayName !== '未设置') headerName.textContent = displayName;
+    const headerAvatar = document.getElementById('adminAvatar');
+    if (headerAvatar) headerAvatar.textContent = initialOf(displayName !== '未设置' ? displayName : user.email);
 
     const role = getRoleInfo(user.adm);
     profileRole.textContent = role.text;
     profileRole.className = role.className;
+    if (profileRoleText) profileRoleText.textContent = role.text;
 
     profileLoading.classList.add('hidden');
     profileContent.classList.remove('hidden');
@@ -85,8 +106,8 @@ logoutBtn.addEventListener('click', () => {
   window.location.href = '/index.html';
 });
 
-// ─── 返回按钮 ────────────────────────────────
-backBtn.addEventListener('click', () => window.location.href = '/index.html');
+// ─── 返回按钮（旧页面兼容，新版顶部导航已提供入口） ───
+backBtn?.addEventListener('click', () => window.location.href = '/index.html');
 
 // ─── 数据统计 ────────────────────────────────
 async function loadStats() {

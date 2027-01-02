@@ -4,48 +4,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>管理员 - 用户信息</title>
+    <meta name="color-scheme" content="light dark">
+    <title>用户信息 - MLTTC 管理台</title>
     <link rel="stylesheet" href="style/index.css">
     <link rel="stylesheet" href="style/timetable.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
     <script src="lib/ui/init.mjs" type="module"></script>
     <script src="/src/auth-header.js" type="module"></script>
 </head>
 
-<body>
-    <hcw-body-header>
-        <hcw-button flat fill class="btn-min-md" id="backBtn">返回面板</hcw-button>
+<body class="admin-body">
+    <hcw-body-header class="admin-header">
         <div class="logo-area">
-            <div class="logo-text">MLTTC - 用户信息</div>
+            <a class="admin-brand" href="/admin.html" aria-label="MLTTC 管理台首页">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
         </div>
-        <p hidden-on-mobile class="header-note">管理员面板</p>
-        <div id="headerAuthArea">
-            <hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
-            <span class="header-email" id="adminEmailDisplay"></span>
-            <hcw-button id="logoutBtn" flat class="btn-min-sm btn-sm">退出</hcw-button>
+        <nav class="admin-nav" aria-label="管理台导航">
+            <a href="/admin.html" data-nav="dashboard">工作台</a>
+            <a href="/admin-review.html" data-nav="review">时刻表审核</a>
+            <a href="/admin-vehicles.html" data-nav="vehicles">车辆审核</a>
+            <a href="/admin-reports.html" data-nav="reports">错误报告</a>
+            <a href="/admin-users.html" data-nav="users" class="is-active" aria-current="page">用户信息</a>
+            <a href="/admin-profile.html" data-nav="profile">个人信息</a>
+        </nav>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
+            <a class="admin-user" href="/admin-profile.html" aria-label="查看管理员个人信息">
+                <span class="admin-avatar" id="adminAvatar" aria-hidden="true">管</span>
+                <span class="admin-user-meta">
+                    <span class="admin-user-name" id="adminNameDisplay">管理员</span>
+                    <span class="admin-user-email" id="adminEmailDisplay"></span>
+                </span>
+            </a>
+            <hcw-button id="logoutBtn" flat class="admin-logout">退出</hcw-button>
         </div>
     </hcw-body-header>
 
     <hcw-article>
-        <hcw-card>
-            <hcw-card-title class="card-title-row">
-                <span>用户列表</span>
+        <header class="page-head">
+            <h1>用户信息</h1>
+            <p>查看已注册用户的昵称与当前身份，用于核对审核记录与账号权限。</p>
+        </header>
+
+        <section class="panel" aria-labelledby="users-title">
+            <div class="panel-head">
+                <h2 id="users-title" class="section-title">用户列表</h2>
                 <span id="userCount" class="meta-count">0 人</span>
-            </hcw-card-title>
-            <div id="userLoading" class="state-loading-lg">加载中...</div>
-            <div id="userError" class="hidden state-error-lg">
-                加载失败
-                <hcw-button id="retryBtn" flat class="btn-min-sm btn-sm mt-sm">重试</hcw-button>
             </div>
-            <div id="userEmpty" class="hidden state-loading-lg">暂无用户</div>
+            <div id="userLoading" class="state-loading">加载中...</div>
+            <div id="userError" class="hidden state-error">
+                加载失败
+                <hcw-button id="retryBtn" flat class="btn-min-sm mt-sm">重试</hcw-button>
+            </div>
+            <div id="userEmpty" class="hidden state-loading">暂无用户</div>
             <div id="userListWrapper" class="hidden mt-sm">
                 <div class="list-stack" id="userList"></div>
                 <div id="userPagination" class="pagination-bar hidden">
-                    <hcw-button id="userPrevBtn" flat class="btn-min-sm btn-sm">上一页</hcw-button>
+                    <hcw-button id="userPrevBtn" flat class="btn-min-sm">上一页</hcw-button>
                     <span id="userPageInfo" class="meta-count">0/0</span>
-                    <hcw-button id="userNextBtn" flat class="btn-min-sm btn-sm">下一页</hcw-button>
+                    <hcw-button id="userNextBtn" flat class="btn-min-sm">下一页</hcw-button>
                 </div>
             </div>
-        </hcw-card>
+        </section>
     </hcw-article>
 
     <hcw-body-footer></hcw-body-footer>

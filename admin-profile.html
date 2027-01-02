@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>个人信息 - MLTTC 管理台</title>
+    <link rel="stylesheet" href="style/index.css">
+    <link rel="stylesheet" href="style/timetable.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
+    <script src="lib/ui/init.mjs" type="module"></script>
+    <script src="/src/auth-header.js" type="module"></script>
+</head>
+
+<body class="admin-body">
+    <hcw-body-header class="admin-header">
+        <div class="logo-area">
+            <a class="admin-brand" href="/admin.html" aria-label="MLTTC 管理台首页">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
+        </div>
+        <nav class="admin-nav" aria-label="管理台导航">
+            <a href="/admin.html" data-nav="dashboard">工作台</a>
+            <a href="/admin-review.html" data-nav="review">时刻表审核</a>
+            <a href="/admin-vehicles.html" data-nav="vehicles">车辆审核</a>
+            <a href="/admin-reports.html" data-nav="reports">错误报告</a>
+            <a href="/admin-users.html" data-nav="users">用户信息</a>
+            <a href="/admin-profile.html" data-nav="profile" class="is-active" aria-current="page">个人信息</a>
+        </nav>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
+            <a class="admin-user" href="/admin-profile.html" aria-label="查看管理员个人信息">
+                <span class="admin-avatar" id="adminAvatar" aria-hidden="true">管</span>
+                <span class="admin-user-meta">
+                    <span class="admin-user-name" id="adminNameDisplay">管理员</span>
+                    <span class="admin-user-email" id="adminEmailDisplay"></span>
+                </span>
+            </a>
+            <hcw-button id="logoutBtn" flat class="admin-logout">退出</hcw-button>
+        </div>
+    </hcw-body-header>
+
+    <hcw-article class="profile-page">
+        <header class="page-head">
+            <h1>个人信息</h1>
+            <p>查看与修改管理员账号资料，确认当前会话状态、可用权限与界面外观。</p>
+        </header>
+
+        <div class="profile-layout">
+            <div class="profile-column">
+                <hcw-card aria-labelledby="profile-card-title">
+                    <div class="panel-head">
+                        <h2 id="profile-card-title" class="section-title">账号资料</h2>
+                    </div>
+                    <div id="profileLoading" class="state-loading">加载中...</div>
+                    <div id="profileError" class="hidden state-error">资料加载失败，请刷新后重试</div>
+                    <div id="profileContent" class="hidden">
+                        <div class="profile-hero">
+                            <span class="profile-avatar profile-avatar--lg" id="profileAvatar" aria-hidden="true">管</span>
+                            <div class="profile-hero-info">
+                                <div class="profile-hero-name" id="profileName">—</div>
+                                <div class="profile-hero-email" id="profileEmail">—</div>
+                                <div class="profile-hero-row">
+                                    <span class="role-badge" id="profileRole">—</span>
+                                </div>
+                            </div>
+                        </div>
+                        <dl class="profile-meta-list">
+                            <div>
+                                <dt>账户 ID</dt>
+                                <dd id="profileAccountId">—</dd>
+                            </div>
+                            <div>
+                                <dt>所在地</dt>
+                                <dd id="profileCity">—</dd>
+                            </div>
+                            <div>
+                                <dt>注册时间</dt>
+                                <dd id="profileRegDate">—</dd>
+                            </div>
+                            <div>
+                                <dt>登录角色</dt>
+                                <dd id="profileJwtRole">—</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </hcw-card>
+
+                <hcw-card aria-labelledby="edit-title">
+                    <div class="panel-head">
+                        <h2 id="edit-title" class="section-title">修改资料</h2>
+                    </div>
+                    <form id="profileEditForm" class="profile-edit-form" novalidate>
+                        <div class="form-group">
+                            <label for="nameInput">昵称（最多 6 个字符）</label>
+                            <input hcw-input type="text" id="nameInput" name="name" maxlength="6" placeholder="输入新昵称" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label for="cityInput">所在地（最多 6 个字符）</label>
+                            <input hcw-input type="text" id="cityInput" name="city" maxlength="6" placeholder="输入所在城市" autocomplete="off">
+                        </div>
+                        <div class="profile-edit-actions">
+                            <hcw-button primary id="saveProfileBtn" type="submit">保存修改</hcw-button>
+                            <hcw-button flat id="resetProfileBtn" type="button">恢复原值</hcw-button>
+                        </div>
+                        <p id="profileMsg" class="profile-msg" role="status" aria-live="polite"></p>
+                    </form>
+                </hcw-card>
+            </div>
+
+            <div class="profile-column">
+                <hcw-card aria-labelledby="session-title">
+                    <div class="panel-head">
+                        <h2 id="session-title" class="section-title">当前会话</h2>
+                    </div>
+                    <ul class="session-list">
+                        <li>
+                            <span class="session-label">登录身份</span>
+                            <span class="session-value" id="sessionRole">—</span>
+                        </li>
+                        <li>
+                            <span class="session-label">令牌到期时间</span>
+                            <span class="session-value" id="sessionExpiry">—</span>
+                        </li>
+                        <li>
+                            <span class="session-label">剩余有效时间</span>
+                            <span class="session-value" id="sessionRemaining">—</span>
+                        </li>
+                    </ul>
+                    <p class="session-note">管理凭证保存在当前浏览器会话中，关闭标签页后需重新验证。退出登录会立即清除本地会话。</p>
+                    <div class="profile-edit-actions">
+                        <hcw-button id="profileLogoutBtn" variant="danger" flat>退出登录</hcw-button>
+                    </div>
+                </hcw-card>
+
+                <hcw-card aria-labelledby="permission-title">
+                    <div class="panel-head">
+                        <h2 id="permission-title" class="section-title">权限范围</h2>
+                    </div>
+                    <ul class="permission-list" id="permissionList"></ul>
+                </hcw-card>
+
+                <hcw-card aria-labelledby="appearance-title">
+                    <div class="panel-head">
+                        <h2 id="appearance-title" class="section-title">界面外观</h2>
+                    </div>
+                    <div class="appearance-group">
+                        <span class="appearance-label">明暗主题</span>
+                        <div class="theme-choices" role="group" aria-label="明暗主题">
+                            <button type="button" class="theme-choice" id="themeLightBtn" data-theme-choice="light">浅色</button>
+                            <button type="button" class="theme-choice" id="themeDarkBtn" data-theme-choice="dark">深色</button>
+                        </div>
+                    </div>
+                    <div class="appearance-group">
+                        <span class="appearance-label">强调色</span>
+                        <div class="accent-swatches" id="accentSwatches"></div>
+                        <div class="accent-custom-row">
+                            <input type="color" id="accentCustom" value="#0f6b52" aria-label="自定义强调色">
+                            <span class="appearance-hint">或使用取色器自定义任意颜色</span>
+                        </div>
+                        <p id="accentMsg" class="profile-msg" role="status" aria-live="polite"></p>
+                    </div>
+                </hcw-card>
+
+                <hcw-card aria-labelledby="quick-title">
+                    <div class="panel-head">
+                        <h2 id="quick-title" class="section-title">常用入口</h2>
+                    </div>
+                    <div class="profile-quick-links">
+                        <a class="text-link" href="/admin-review.html" data-nav="review">时刻表审核 →</a>
+                        <a class="text-link" href="/admin-vehicles.html" data-nav="vehicles">车辆审核 →</a>
+                        <a class="text-link" href="/admin-reports.html" data-nav="reports">错误报告 →</a>
+                        <a class="text-link" href="/admin-users.html" data-nav="users">用户信息 →</a>
+                    </div>
+                </hcw-card>
+            </div>
+        </div>
+    </hcw-article>
+
+    <hcw-body-footer></hcw-body-footer>
+
+    <script src="/src/pages/admin-profile.js" type="module"></script>
+</body>
+
+</html>

@@ -2,106 +2,128 @@
 <html lang="zh-CN">
 
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-	<title>管理员 - 修改时刻表</title>
-	<link rel="stylesheet" href="style/timetable.css">
-	<script src="/lib/ui/init.mjs" type="module"></script>
-	<script src="/src/auth-header.js" type="module"></script>
-	<script src="/lib/ui/popup.mjs" type="module"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>修改时刻表 - MLTTC 管理台</title>
+    <link rel="stylesheet" href="style/timetable.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
+    <script src="/lib/ui/init.mjs" type="module"></script>
+    <script src="/src/auth-header.js" type="module"></script>
+    <script src="/lib/ui/popup.mjs" type="module"></script>
 </head>
 
-<body>
-	<hcw-body-header>
-		<hcw-button flat fill class="btn-min-md" id="back-btn">
-			返回审核面板
-		</hcw-button>
-		<div class="logo-area">
-			<div class="logo-text">
-				MLTTC - 管理员修改时刻表
-			</div>
-		</div>
-		<p hidden-on-mobile class="header-note">管理员面板</p>
-		<div id="headerAuthArea">
-			<hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
-			<span class="header-email" id="adminEmailDisplay"></span>
-		</div>
-	</hcw-body-header>
+<body class="admin-body">
+    <hcw-body-header class="admin-header">
+        <div class="logo-area">
+            <a class="admin-brand" href="/admin.html" aria-label="MLTTC 管理台首页">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
+        </div>
+        <nav class="admin-nav" aria-label="管理台导航">
+            <a href="/admin.html" data-nav="dashboard">工作台</a>
+            <a href="/admin-review.html" data-nav="review" class="is-active" aria-current="page">时刻表审核</a>
+            <a href="/admin-vehicles.html" data-nav="vehicles">车辆审核</a>
+            <a href="/admin-reports.html" data-nav="reports">错误报告</a>
+            <a href="/admin-users.html" data-nav="users">用户信息</a>
+            <a href="/admin-profile.html" data-nav="profile">个人信息</a>
+        </nav>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
+            <a class="admin-user" href="/admin-profile.html" aria-label="查看管理员个人信息">
+                <span class="admin-avatar" id="adminAvatar" aria-hidden="true">管</span>
+                <span class="admin-user-meta">
+                    <span class="admin-user-name" id="adminNameDisplay">管理员</span>
+                    <span class="admin-user-email" id="adminEmailDisplay"></span>
+                </span>
+            </a>
+            <hcw-button id="logoutBtn" flat class="admin-logout">退出</hcw-button>
+        </div>
+    </hcw-body-header>
 
-	<hcw-article>
-		<div id="edit-loading" class="detail-loading">
-			<p>加载时刻表数据...</p>
-		</div>
-		<div id="edit-error" class="detail-error hidden">
-			<p>无法加载时刻表数据</p>
-			<hcw-button id="edit-retry-btn" primary flat class="btn-min-lg">重试</hcw-button>
-		</div>
+    <hcw-article>
+        <header class="page-head page-head-row">
+            <div>
+                <h1>修改时刻表</h1>
+                <p>修改后重新进入待审核状态，请核对城市、线路、起终点与发车时刻。</p>
+            </div>
+            <hcw-button id="back-btn" flat>返回审核面板</hcw-button>
+        </header>
 
-		<div hcw-card id="edit-form" class="form-card hidden">
-			<div class="form-group">
-				<label class="text-success">修改时刻表信息后重新提交</label>
-			</div>
-			<div class="grid-2col">
-				<div class="form-group">
-					<label>城市</label>
-					<input hcw-input type="text" id="city" name="city" placeholder="例: 北京市" autocomplete="off" required>
-					<p id="citytest" class="lp"></p>
-				</div>
-				<div class="form-group">
-					<label>线路</label>
-					<input hcw-input primary type="text" id="way" name="way" placeholder="例: 快速直达专线1路 / 52路" required>
-					<p id="waytest" class="lp"></p>
-				</div>
-				<div class="form-group">
-					<label>起点站</label>
-					<input hcw-input type="text" id="start" name="start" placeholder="主站名称" required>
-					<p id="starttest" class="lp"></p>
-				</div>
-				<div class="form-group">
-					<label>终点站</label>
-					<input hcw-input type="text" id="end" name="end" placeholder="副站名称" required>
-					<p id="endtest" class="lp"></p>
-				</div>
-				<div class="form-group full-width">
-					<label>备注 <span class="optional">(单日/双日/工作日/节假日等)</span></label>
-					<input hcw-input type="text" id="bc" name="bc" placeholder="例如：工作日运行，周末除外，若无则留空">
-					<p id="bctest" class="lp"></p>
-				</div>
-				<div class="form-group full-width">
-					<label>主站→副站时刻表[外环] <span class="form-hint-warning">（目前不支持时刻表还原）</span></label>
-					<textarea hcw-input type="text" id="time1" name="time1" placeholder="请重新输入时刻表（空格或换行隔开，2500表示未知,2501表示线路撤销）" required></textarea>
-					<p id="time1test" class="lp"></p>
-					<div class="btn-group" id="time1b" style="display:none;">
-						<hcw-button variant="danger" id="cl1">清空该时刻表</hcw-button>
-					</div>
-				</div>
-				<div class="form-group full-width">
-					<label>副站→主站时刻表[内环] <span class="form-hint-warning">（目前不支持时刻表还原）</span></label>
-					<textarea hcw-input type="text" id="time2" name="time2" placeholder="请重新输入时刻表（空格或换行隔开，2500表示未知，2501表示线路撤销）" required></textarea>
-					<p id="time2test" class="lp"></p>
-					<div class="btn-group" id="time2b" style="display:none;">
-						<hcw-button variant="danger" id="cl2">清空该时刻表</hcw-button>
-					</div>
-				</div>
-				<div class="form-group full-width">
-					<label>执行时间</label>
-					<input hcw-input type="text" id="exec-time" name="exec-time" placeholder="例: 2025.1.1（或25.1.1，默认2025，1000.1.1表示未知）" required>
-					<p id="exec-timetest" class="lp"></p>
-				</div>
-			</div>
-			<div class="btn-group">
-				<hcw-button primary flat class="btn-min-lg" id="submitEditBtn">提交修改</hcw-button>
-				<hcw-button class="btn-min-md" id="resetEditBtn">清空表单</hcw-button>
-			</div>
-			<div id="edit-result" class="result-card hidden"></div>
-		</div>
-	</hcw-article>
+        <div id="edit-loading" class="detail-loading">
+            <p>加载时刻表数据...</p>
+        </div>
+        <div id="edit-error" class="detail-error hidden">
+            <p>无法加载时刻表数据</p>
+            <hcw-button id="edit-retry-btn" primary class="btn-min-lg">重试</hcw-button>
+        </div>
 
-	<hcw-body-footer></hcw-body-footer>
+        <div hcw-card id="edit-form" class="form-card hidden">
+            <div class="form-group">
+                <label class="text-success">修改时刻表信息后重新提交</label>
+            </div>
+            <div class="grid-2col mt-md">
+                <div class="form-group">
+                    <label for="city">城市</label>
+                    <input hcw-input type="text" id="city" name="city" placeholder="例: 北京市" autocomplete="off" required>
+                    <p id="citytest" class="lp"></p>
+                </div>
+                <div class="form-group">
+                    <label for="way">线路</label>
+                    <input hcw-input type="text" id="way" name="way" placeholder="例: 快速直达专线1路 / 52路" required>
+                    <p id="waytest" class="lp"></p>
+                </div>
+                <div class="form-group">
+                    <label for="start">起点站</label>
+                    <input hcw-input type="text" id="start" name="start" placeholder="主站名称" required>
+                    <p id="starttest" class="lp"></p>
+                </div>
+                <div class="form-group">
+                    <label for="end">终点站</label>
+                    <input hcw-input type="text" id="end" name="end" placeholder="副站名称" required>
+                    <p id="endtest" class="lp"></p>
+                </div>
+                <div class="form-group full-width">
+                    <label for="bc">备注 <span class="optional">(单日/双日/工作日/节假日等)</span></label>
+                    <input hcw-input type="text" id="bc" name="bc" placeholder="例如：工作日运行，周末除外，若无则留空">
+                    <p id="bctest" class="lp"></p>
+                </div>
+                <div class="form-group full-width">
+                    <label for="time1">主站 → 副站时刻表（外环）<span class="form-hint-warning">（目前不支持时刻表还原）</span></label>
+                    <textarea hcw-input id="time1" name="time1" placeholder="请重新输入时刻表（空格或换行隔开，2500 表示未知，2501 表示线路撤销）" required></textarea>
+                    <p id="time1test" class="lp"></p>
+                    <div class="btn-group" id="time1b" style="display:none;">
+                        <hcw-button variant="danger" id="cl1">清空该时刻表</hcw-button>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <label for="time2">副站 → 主站时刻表（内环）<span class="form-hint-warning">（目前不支持时刻表还原）</span></label>
+                    <textarea hcw-input id="time2" name="time2" placeholder="请重新输入时刻表（空格或换行隔开，2500 表示未知，2501 表示线路撤销）" required></textarea>
+                    <p id="time2test" class="lp"></p>
+                    <div class="btn-group" id="time2b" style="display:none;">
+                        <hcw-button variant="danger" id="cl2">清空该时刻表</hcw-button>
+                    </div>
+                </div>
+                <div class="form-group full-width">
+                    <label for="exec-time">执行时间</label>
+                    <input hcw-input type="text" id="exec-time" name="exec-time" placeholder="例: 2025.1.1（或 25.1.1，默认 2025，1000.1.1 表示未知）" required>
+                    <p id="exec-timetest" class="lp"></p>
+                </div>
+            </div>
+            <div class="btn-group">
+                <hcw-button primary id="submitEditBtn" class="btn-min-lg">提交修改</hcw-button>
+                <hcw-button id="resetEditBtn" class="btn-min-md">清空表单</hcw-button>
+            </div>
+            <div id="edit-result" class="result-card hidden"></div>
+        </div>
+    </hcw-article>
 
-	<script type="module">
-		import '/src/pages/admin-edit.js';
-	</script>
+    <hcw-body-footer></hcw-body-footer>
+
+    <script type="module">
+        import '/src/pages/admin-edit.js';
+    </script>
 </body>
 
 </html>

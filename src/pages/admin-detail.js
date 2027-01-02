@@ -6,7 +6,7 @@
  *
  * 依赖：src/core/auth.js（登录态守卫）、src/utils/toast.js（轻提示）
  */
-import { requireAdminSession, getAdminEmail, getAdminToken } from '../core/auth.js';
+import { requireAdminSession, getAdminEmail, getAdminToken, clearAdminSession } from '../core/auth.js';
 import { showMessage } from '../utils/toast.js';
 
 // ─── 登录态守卫 + 头部邮箱展示 ─────────────────────────────
@@ -252,7 +252,8 @@ function renderDetail(item) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-backBtn.addEventListener('click', () => window.location.href = '/admin-review.html');
+backBtn?.addEventListener('click', () => window.location.href = '/admin-review.html');
+document.getElementById('logoutBtn')?.addEventListener('click', () => { clearAdminSession(); window.location.href = '/index.html'; });
 detailBackBtn.addEventListener('click', () => window.location.href = '/admin-review.html');
 detailEditBtn.addEventListener('click', () => {
   const id = getQueryParam('id');

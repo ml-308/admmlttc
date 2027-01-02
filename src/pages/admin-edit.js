@@ -652,8 +652,12 @@ function fillForm(item) {
 
 // ─── 事件绑定 ────────────────────────────────
 
-backBtn.addEventListener('click', () => {
+backBtn?.addEventListener('click', () => {
   window.location.href = '/admin-review.html';
+});
+document.getElementById('logoutBtn')?.addEventListener('click', () => {
+  clearAdminSession();
+  window.location.href = '/index.html';
 });
 
 editRetryBtn.addEventListener('click', loadData);

@@ -51,20 +51,108 @@
 
 <template id="template-hcw-footer">
     <style>
+        :host {
+            display: block;
+        }
+
+        .footer-root {
+            display: grid;
+            grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr);
+            gap: clamp(1.25rem, 3vw, 2.5rem);
+            align-items: start;
+            width: 100%;
+            max-width: 1180px;
+            margin: 0 auto;
+            padding-inline: clamp(1rem, 4vw, 3.25rem);
+            box-sizing: border-box;
+        }
+
+        .footer-brand {
+            display: flex;
+            flex-direction: column;
+            gap: .35rem;
+            min-width: 0;
+        }
+
+        .footer-wordmark {
+            font-size: 1.35rem;
+            font-weight: 800;
+            letter-spacing: -0.045em;
+            line-height: 1.1;
+            color: var(--text-primary);
+        }
+
+        .footer-tagline {
+            margin: 0;
+            max-width: 34ch;
+            font-size: var(--text-caption);
+            line-height: 1.6;
+            color: var(--text-secondary);
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .35rem 1rem;
+            align-content: start;
+            min-width: 0;
+        }
+
         a {
-            color: var(--link-color);
+            color: var(--text-secondary);
+            font-size: var(--text-caption);
+            text-decoration: none;
+            transition: color .15s var(--ease-standard, ease);
+        }
+
+        a:hover {
+            color: var(--primary-ink, var(--link-color));
+            text-decoration: underline;
+        }
+
+        .footer-copy {
+            margin: 0;
+            font-size: var(--text-caption);
+            line-height: 1.6;
+            color: var(--text-muted);
+            text-align: right;
+        }
+
+        .footer-copy a {
+            color: var(--text-secondary);
+        }
+
+        @media (max-width: 760px) {
+            .footer-root {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+            }
+
+            .footer-copy {
+                text-align: left;
+            }
         }
     </style>
-    <div>
+    <div class="footer-root">
         <slot name="content">
-            mlttc 2026 <a href="https://space.bilibili.com/3493109946124506">马陆梦想家</a>, <a
-                href="https://space.bilibili.com/582594431">LoFF_RtN</a> ALL RIGHTS RESERVED
-            <!-- 管理端部署里没有 about/legal 页面，故用主站绝对地址；
-                 这是本文件与主站版本的唯一有意差异，同步时需保留。 -->
-            · <a href="https://mlttc.bond/about.html">关于我们</a>
-            · <a href="https://mlttc.bond/legal.html#terms">用户协议</a>
-            · <a href="https://mlttc.bond/legal.html#privacy">隐私政策</a>
-            · <a href="https://mlttc.bond/legal.html#cookies">Cookie 说明</a>
+            <div class="footer-brand">
+                <span class="footer-wordmark">MLTTC 管理台</span>
+                <p class="footer-tagline">马陆梦想家时刻表项目的审核与运营工作台，仅限授权管理员与站长使用。</p>
+            </div>
+            <nav class="footer-links" aria-label="管理台页脚导航">
+                <a href="/admin.html">工作台</a>
+                <a href="/admin-review.html">时刻表审核</a>
+                <a href="/admin-vehicles.html">车辆审核</a>
+                <a href="/admin-reports.html">错误报告</a>
+                <a href="/admin-users.html">用户信息</a>
+                <a href="/admin-profile.html">个人信息</a>
+                <a href="https://mlttc.bond/about.html">关于我们</a>
+                <a href="https://mlttc.bond/legal.html#terms">用户协议</a>
+                <a href="https://mlttc.bond/legal.html#privacy">隐私政策</a>
+            </nav>
+            <p class="footer-copy">
+                mlttc 2026 <a href="https://space.bilibili.com/3493109946124506">马陆梦想家</a>、<a href="https://space.bilibili.com/582594431">LoFF_RtN</a>. All rights reserved.
+            </p>
         </slot>
     </div>
 </template>
@@ -92,8 +180,8 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            /* --hcw-button-radius：按钮圆角，默认取 --radius-full（500px 胶囊，与改动前一致） */
-            border-radius: var(--hcw-button-radius, var(--radius-full));
+            /* --hcw-button-radius：按钮圆角，默认取 --radius-md（10px） */
+            border-radius: var(--hcw-button-radius, var(--radius-md, .625rem));
             background-color: var(--button-bg);
             color: var(--button-color);
             /* --hcw-button-padding：按钮内距，默认 .55rem 1.15rem（改动前硬编码值） */
@@ -121,7 +209,7 @@
         :host-context(hcw-card)>.inner-root,
         :host-context([hcw-card])>.inner-root {
             background-color: var(--button-bg);
-            border-radius: var(--hcw-button-radius, var(--radius-full));
+            border-radius: var(--hcw-button-radius, var(--radius-md, .625rem));
             /* 卡片内按钮内距，默认 .5rem 1.05rem；页面层设 --hcw-button-padding 时一并跟随 */
             padding: var(--hcw-button-padding, .5rem 1.05rem);
         }
@@ -148,7 +236,7 @@
         :host-context(hcw-body-header)[primary]>.inner-root:hover {
             background-color: var(--primary-hl);
             color: var(--on-primary-hl);
-            transform: scale(1.04);
+            transform: translateY(-1px);
         }
 
         :host([large])>.inner-root {
@@ -217,7 +305,7 @@
         :host([primary]:hover)>.inner-root {
             background-color: var(--primary-hl);
             color: var(--on-primary-hl);
-            transform: scale(1.04);
+            transform: translateY(-1px);
         }
 
         :host([flat])>.inner-root {
@@ -233,7 +321,7 @@
         }
 
         :host(:active:not([disabled]))>.inner-root {
-            transform: scale(0.97);
+            transform: translateY(1px) scale(0.98);
         }
     </style>
     <div class="inner-root">
@@ -265,8 +353,8 @@
             box-sizing: border-box;
             display: block;
             width: 100%;
-            /* --hcw-input-radius：输入框圆角，默认取 --radius-sm（.5rem） */
-            border-radius: var(--hcw-input-radius, var(--radius-sm));
+            /* --hcw-input-radius：输入框圆角，默认取 --radius-md（.625rem） */
+            border-radius: var(--hcw-input-radius, var(--radius-md, .625rem));
             background-color: var(--input-bg);
             color: var(--input-color);
             /* --hcw-input-padding-block / --hcw-input-padding-inline：输入框内距，默认 .7rem / 1rem */
@@ -351,8 +439,8 @@
             box-sizing: border-box;
             display: block;
             width: 100%;
-            /* --hcw-textarea-radius：多行输入框圆角，默认取 --radius-sm（.5rem） */
-            border-radius: var(--hcw-textarea-radius, var(--radius-sm));
+            /* --hcw-textarea-radius：多行输入框圆角，默认取 --radius-md（.625rem） */
+            border-radius: var(--hcw-textarea-radius, var(--radius-md, .625rem));
             background-color: var(--input-bg);
             color: var(--input-color);
             /* --hcw-textarea-padding-block / --hcw-textarea-padding-inline：内距，默认 .7rem / 1rem */
@@ -469,28 +557,30 @@
 <template id="template-hcw-popup">
     <style>
         .inner-root {
-            max-width: 420px;
+            max-width: 440px;
             width: 100%;
             position: relative;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
-            border-radius: var(--radius-lg);
+            gap: 1rem;
+            border-radius: var(--radius-xl, 1.125rem);
             background-color: var(--bg-card);
             color: var(--text-primary);
-            padding: 1.25rem 1.5rem;
+            padding: 1.5rem;
             border: 1px solid var(--border-light);
             box-shadow: var(--shadow-xl);
             transition: var(--transition-fast);
             overflow: hidden;
-            margin-bottom: 5rem;
         }
 
         [name='text'] {
-            font-weight: 300;
+            font-weight: 800;
             margin: 0;
-            margin-bottom: 1rem;
-            font-size: 1.5rem;
+            font-size: var(--text-title, 1.375rem);
+            line-height: 1.35;
+            letter-spacing: -0.015em;
+            white-space: pre-wrap;
         }
 
         [name='btn-group'] {
@@ -498,6 +588,9 @@
             gap: .5rem;
             margin-left: auto;
             flex-wrap: wrap;
+            justify-content: flex-end;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-light);
 
             & hcw-button {
                 min-width: max(5vw, 6.5rem);
@@ -506,13 +599,15 @@
 
         @media(max-width: 480px) {
             .inner-root {
-                min-width: 100vw;
-                border-radius: 0px;
+                max-width: none;
+                border-radius: var(--radius-lg, .875rem);
+                padding: 1.25rem;
             }
 
             [name='btn-group'] {
                 flex-direction: column;
-                margin-left: initial;
+                align-items: stretch;
+                margin-left: 0;
             }
         }
     </style>

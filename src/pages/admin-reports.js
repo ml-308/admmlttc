@@ -410,9 +410,9 @@ Object.entries(filterBtns).forEach(([status, btn]) => {
 });
 
 // ─── 导航 ────────────────────────────────────
-backBtn.addEventListener('click', () => window.location.href = '/admin.html');
+backBtn?.addEventListener('click', () => window.location.href = '/admin.html');
 
-logoutBtn.addEventListener('click', () => {
+logoutBtn?.addEventListener('click', () => {
   clearAdminSession();
   window.location.href = '/index.html';
 });

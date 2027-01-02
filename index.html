@@ -4,47 +4,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>管理员登录</title>
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#eef0ea" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b1210" media="(prefers-color-scheme: dark)">
+    <title>管理员登录 - MLTTC 管理台</title>
+    <link rel="icon" href="https://mlttc.bond/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style/index.css">
     <link rel="stylesheet" href="style/timetable.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
     <script src="lib/ui/init.mjs" type="module"></script>
     <script src="/src/auth-header.js" type="module"></script>
 </head>
 
-<body>
-    <hcw-body-header>
-        <hcw-button flat fill class="btn-min-md" id="backBtn">返回首页</hcw-button>
+<body class="admin-body">
+    <hcw-body-header class="admin-header admin-header--login">
         <div class="logo-area">
-            <div class="logo-text">MLTTC - 管理员登录</div>
+            <a class="admin-brand" href="https://mlttc.bond" aria-label="MLTTC 主站">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
         </div>
-        <p hidden-on-mobile class="header-note">Beta测试版</p>
-        <div id="headerAuthArea">
-            <hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button flat class="admin-logout" id="backBtn">返回主站</hcw-button>
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
         </div>
     </hcw-body-header>
 
-    <hcw-article class="narrow-article">
-        <hcw-card>
-            <hcw-card-title class="card-title-center">管理员验证</hcw-card-title>
+    <hcw-article class="login-page">
+        <header class="page-head">
+            <h1>管理员验证</h1>
+            <p>使用管理员账号、密码与管理员令牌进入 MLTTC 管理台。</p>
+        </header>
+
+        <hcw-card class="login-card">
             <div class="form-stack">
                 <div class="form-group">
-                    <label>邮箱 / 昵称</label>
+                    <label for="loginEmail">邮箱 / 昵称</label>
                     <input hcw-input type="text" id="loginEmail" placeholder="输入您的邮箱或昵称" autocomplete="off">
                 </div>
                 <div class="form-group">
-                    <label>密码</label>
+                    <label for="loginPassword">密码</label>
                     <input hcw-input type="password" id="loginPassword" placeholder="输入您的密码">
                 </div>
                 <div class="form-group">
-                    <label>管理员令牌</label>
+                    <label for="adminToken">管理员令牌</label>
                     <input hcw-input type="password" id="adminToken" placeholder="输入管理员令牌">
                 </div>
-                <div id="loginError" class="error-msg"></div>
-                <hcw-button primary large flat id="loginBtn" class="btn-min-xl self-center">
-                    验证身份
-                </hcw-button>
+                <div id="loginError" class="error-msg" role="alert" aria-live="polite"></div>
+                <hcw-button primary id="loginBtn" class="btn-min-xl self-center">验证身份</hcw-button>
             </div>
         </hcw-card>
+
+        <p class="login-note">仅限授权的管理员与站长访问。登录凭证保存在当前浏览器会话中，关闭标签页后失效。</p>
     </hcw-article>
 
     <hcw-body-footer></hcw-body-footer>
@@ -57,27 +68,23 @@
         const tokenInput = document.getElementById('adminToken');
         const errorDiv = document.getElementById('loginError');
 
-        console.log("V0.1.2.3");
-
-        backBtn.addEventListener('click', () => window.location.href = '/index.html');
-
+        backBtn.addEventListener('click', () => { window.location.href = 'https://mlttc.bond'; });
         loginBtn.addEventListener('click', handleLogin);
 
         async function handleLogin() {
+            if (loginBtn.hasAttribute('disabled')) return;
             const email = emailInput.value.trim();
             const password = passInput.value.trim();
             const token = tokenInput.value.trim();
 
-            // 基本校验
             if (!email) { showError('请输入邮箱或昵称'); return; }
             if (!password) { showError('请输入密码'); return; }
             if (!token) { showError('请输入管理员令牌'); return; }
 
-            loginBtn.disabled = true;
+            loginBtn.setAttribute('disabled', '');
             loginBtn.textContent = '验证中...';
 
             try {
-                // 调用管理员登录 API：服务端统一校验邮箱密码、adm 列权限与 TAK 管理员令牌
                 const res = await fetch('/api/admin-login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -88,16 +95,13 @@
 
                 if (!res.ok || !data.success) {
                     showError(data.message || '管理员账号或密码错误');
-                    loginBtn.disabled = false;
+                    loginBtn.removeAttribute('disabled');
                     loginBtn.textContent = '验证身份';
                     return;
                 }
 
-                // 保存 JWT 到 sessionStorage（后续用 Authorization 头发送，绕开 Safari Cookie 限制）
                 sessionStorage.setItem('admin_token', data.token);
                 sessionStorage.setItem('admin_email', data.email || email);
-
-                // 验证通过，保存管理员登录状态
                 sessionStorage.setItem('admin_logged_in', 'true');
 
                 showError('');
@@ -107,7 +111,7 @@
                 if (e && e.message) msg += `: ${e.message}`;
                 else if (e) msg += `: ${String(e)}`;
                 showError(msg);
-                loginBtn.disabled = false;
+                loginBtn.removeAttribute('disabled');
                 loginBtn.textContent = '验证身份';
             }
         }

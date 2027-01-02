@@ -2,121 +2,136 @@
 <html lang="zh-CN">
 
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-	<title>管理员 - 时刻表详情</title>
-	<link rel="stylesheet" href="style/timetable.css">
-	<link rel="stylesheet" href="style/timetable-detail.css">
-	<script src="/lib/ui/init.mjs" type="module"></script>
-	<script src="/src/auth-header.js" type="module"></script>
-	<script src="/lib/ui/popup.mjs" type="module"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>时刻表详情 - MLTTC 管理台</title>
+    <link rel="stylesheet" href="style/timetable.css">
+    <link rel="stylesheet" href="style/timetable-detail.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
+    <script src="/lib/ui/init.mjs" type="module"></script>
+    <script src="/src/auth-header.js" type="module"></script>
+    <script src="/lib/ui/popup.mjs" type="module"></script>
 </head>
 
-<body>
-	<hcw-body-header>
-		<hcw-button flat fill class="btn-min-md" id="back-btn">
-			返回审核面板
-		</hcw-button>
-		<div class="logo-area">
-			<div class="logo-text">
-				MLTTC - 时刻表详情
-			</div>
-		</div>
-		<p hidden-on-mobile class="header-note">管理员面板</p>
-		<div id="headerAuthArea">
-			<hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
-			<span class="header-email" id="adminEmailDisplay"></span>
-		</div>
-	</hcw-body-header>
+<body class="admin-body">
+    <hcw-body-header class="admin-header">
+        <div class="logo-area">
+            <a class="admin-brand" href="/admin.html" aria-label="MLTTC 管理台首页">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
+        </div>
+        <nav class="admin-nav" aria-label="管理台导航">
+            <a href="/admin.html" data-nav="dashboard">工作台</a>
+            <a href="/admin-review.html" data-nav="review" class="is-active" aria-current="page">时刻表审核</a>
+            <a href="/admin-vehicles.html" data-nav="vehicles">车辆审核</a>
+            <a href="/admin-reports.html" data-nav="reports">错误报告</a>
+            <a href="/admin-users.html" data-nav="users">用户信息</a>
+            <a href="/admin-profile.html" data-nav="profile">个人信息</a>
+        </nav>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
+            <a class="admin-user" href="/admin-profile.html" aria-label="查看管理员个人信息">
+                <span class="admin-avatar" id="adminAvatar" aria-hidden="true">管</span>
+                <span class="admin-user-meta">
+                    <span class="admin-user-name" id="adminNameDisplay">管理员</span>
+                    <span class="admin-user-email" id="adminEmailDisplay"></span>
+                </span>
+            </a>
+            <hcw-button id="logoutBtn" flat class="admin-logout">退出</hcw-button>
+        </div>
+    </hcw-body-header>
 
-	<hcw-article>
-		<div id="detail-loading" class="detail-loading">
-			<p>加载中...</p>
-		</div>
-		<div id="detail-error" class="detail-error hidden">
-			<p>无法加载时刻表详情</p>
-			<hcw-button id="detail-retry-btn" primary flat class="btn-min-lg">重试</hcw-button>
-		</div>
-		<div id="detail-content" class="detail-content hidden">
-			<div class="detail-header">
-				<h2 id="detail-title" class="detail-title"></h2>
-				<span id="detail-id" class="detail-id"></span>
-			</div>
-			<div class="detail-card">
-				<div class="detail-info-grid">
-					<div class="detail-info-item">
-						<span class="detail-label">城市</span>
-						<span class="detail-value" id="detail-city"></span>
-					</div>
-					<div class="detail-info-item">
-						<span class="detail-label">线路</span>
-						<span class="detail-value" id="detail-way"></span>
-					</div>
-					<div class="detail-info-item">
-						<span class="detail-label">起点</span>
-						<span class="detail-value" id="detail-start"></span>
-					</div>
-					<div class="detail-info-item">
-						<span class="detail-label">终点</span>
-						<span class="detail-value" id="detail-end"></span>
-					</div>
-					<div class="detail-info-item full-width">
-						<span class="detail-label">备注</span>
-						<span class="detail-value" id="detail-special"></span>
-					</div>
-				</div>
-			</div>
-			<div class="detail-card">
-				<h3 class="detail-section-title">主站->副站[外环]</h3>
-				<div class="detail-time-grid" id="detail-time1"></div>
-			</div>
-			<div class="detail-card">
-				<h3 class="detail-section-title">副站->主站[内环]</h3>
-				<div class="detail-time-grid" id="detail-time2"></div>
-			</div>
-			<div class="detail-card detail-meta-card">
-				<div class="detail-meta-row">
-					<span class="detail-meta-label">执行时间</span>
-					<span class="detail-meta-value" id="detail-starttime"></span>
-				</div>
-				<div class="detail-meta-row">
-					<span class="detail-meta-label">作者</span>
-					<span class="detail-meta-value" id="detail-writer"></span>
-				</div>
-				<div class="detail-meta-row">
-					<span class="detail-meta-label">写入时间</span>
-					<span class="detail-meta-value" id="detail-writetime"></span>
-				</div>
-				<div class="detail-meta-row">
-					<span class="detail-meta-label">审核状态</span>
-					<span class="detail-meta-value" id="detail-pass-status"></span>
-				</div>
-				<div class="detail-meta-row">
-					<span class="detail-meta-label">审核人</span>
-					<span class="detail-meta-value" id="detail-passer"></span>
-				</div>
-			</div>
-			<!-- 错误报告：主站用户提交的错误报告（数据来自 TIMETABLE_REPORT 表） -->
-			<hcw-card class="mt-lg">
-				<hcw-card-title class="card-title-row">
-					<span>错误报告</span>
-					<span id="reports-count" class="meta-count">— 条</span>
-				</hcw-card-title>
-				<div id="reports-loading" class="state-loading-lg">加载中...</div>
-				<div id="reports-empty" class="state-loading-lg hidden">暂无错误报告</div>
-				<div id="reports-error" class="state-error-lg hidden">无法加载错误报告</div>
-				<div id="reports-list" class="report-list"></div>
-			</hcw-card>
-			<div class="btn-group detail-actions">
-				<hcw-button id="detail-edit-btn" primary flat class="btn-min-xl">修改时刻表</hcw-button>
-				<hcw-button id="detail-back-btn" flat class="btn-min-xl">返回审核面板</hcw-button>
-			</div>
-		</div>
-	</hcw-article>
+    <hcw-article>
+        <div id="detail-loading" class="detail-loading">
+            <p>加载中...</p>
+        </div>
+        <div id="detail-error" class="detail-error hidden">
+            <p>无法加载时刻表详情</p>
+            <hcw-button id="detail-retry-btn" primary class="btn-min-lg">重试</hcw-button>
+        </div>
+        <div id="detail-content" class="detail-content hidden">
+            <div class="detail-header">
+                <h1 id="detail-title" class="detail-title"></h1>
+                <span id="detail-id" class="detail-id"></span>
+            </div>
+            <div class="detail-card">
+                <div class="detail-info-grid">
+                    <div class="detail-info-item">
+                        <span class="detail-label">城市</span>
+                        <span class="detail-value" id="detail-city"></span>
+                    </div>
+                    <div class="detail-info-item">
+                        <span class="detail-label">线路</span>
+                        <span class="detail-value" id="detail-way"></span>
+                    </div>
+                    <div class="detail-info-item">
+                        <span class="detail-label">起点</span>
+                        <span class="detail-value" id="detail-start"></span>
+                    </div>
+                    <div class="detail-info-item">
+                        <span class="detail-label">终点</span>
+                        <span class="detail-value" id="detail-end"></span>
+                    </div>
+                    <div class="detail-info-item full-width">
+                        <span class="detail-label">备注</span>
+                        <span class="detail-value" id="detail-special"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="detail-card">
+                <h2 class="detail-section-title">主站 → 副站（外环）</h2>
+                <div class="detail-time-grid" id="detail-time1"></div>
+            </div>
+            <div class="detail-card">
+                <h2 class="detail-section-title">副站 → 主站（内环）</h2>
+                <div class="detail-time-grid" id="detail-time2"></div>
+            </div>
+            <div class="detail-card detail-meta-card">
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label">执行时间</span>
+                    <span class="detail-meta-value" id="detail-starttime"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label">作者</span>
+                    <span class="detail-meta-value" id="detail-writer"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label">写入时间</span>
+                    <span class="detail-meta-value" id="detail-writetime"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label">审核状态</span>
+                    <span class="detail-meta-value" id="detail-pass-status"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label">审核人</span>
+                    <span class="detail-meta-value" id="detail-passer"></span>
+                </div>
+            </div>
 
-	<hcw-body-footer></hcw-body-footer>
+            <section class="panel" aria-labelledby="reports-title">
+                <div class="panel-head">
+                    <h2 id="reports-title" class="section-title">错误报告</h2>
+                    <span id="reports-count" class="meta-count">— 条</span>
+                </div>
+                <div id="reports-loading" class="state-loading">加载中...</div>
+                <div id="reports-empty" class="state-loading hidden">暂无错误报告</div>
+                <div id="reports-error" class="state-error hidden">无法加载错误报告</div>
+                <div id="reports-list" class="report-list"></div>
+            </section>
 
-	<script src="/src/pages/admin-detail.js" type="module"></script>
+            <div class="btn-group detail-actions">
+                <hcw-button id="detail-edit-btn" primary class="btn-min-xl">修改时刻表</hcw-button>
+                <hcw-button id="detail-back-btn" flat class="btn-min-xl">返回审核面板</hcw-button>
+            </div>
+        </div>
+    </hcw-article>
+
+    <hcw-body-footer></hcw-body-footer>
+
+    <script src="/src/pages/admin-detail.js" type="module"></script>
 </body>
 
 </html>

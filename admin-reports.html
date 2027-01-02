@@ -4,51 +4,69 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>管理员 - 错误报告</title>
+    <meta name="color-scheme" content="light dark">
+    <title>错误报告 - MLTTC 管理台</title>
     <link rel="stylesheet" href="style/index.css">
     <link rel="stylesheet" href="style/timetable.css">
-    <!-- .detail-meta-row / .detail-meta-value 等复用于报告卡片里的处理信息 -->
     <link rel="stylesheet" href="style/timetable-detail.css">
+    <link rel="stylesheet" href="style/admin-ui.css">
     <script src="lib/ui/init.mjs" type="module"></script>
     <script src="/src/auth-header.js" type="module"></script>
 </head>
 
-<body>
-    <hcw-body-header>
-        <hcw-button flat fill class="btn-min-md" id="backBtn">返回</hcw-button>
+<body class="admin-body">
+    <hcw-body-header class="admin-header">
         <div class="logo-area">
-            <div class="logo-text">MLTTC - 错误报告</div>
+            <a class="admin-brand" href="/admin.html" aria-label="MLTTC 管理台首页">
+                <span class="logo-text">MLTTC</span>
+                <span class="admin-brand-tag">管理台</span>
+            </a>
         </div>
-        <p hidden-on-mobile class="header-note">管理员面板</p>
-        <div id="headerAuthArea">
-            <hcw-button id="themeToggleBtn" flat icon large aria-label="切换主题">🌙</hcw-button>
-            <span class="header-email" id="adminEmailDisplay"></span>
-            <hcw-button id="logoutBtn" flat class="btn-min-sm btn-sm">退出</hcw-button>
+        <nav class="admin-nav" aria-label="管理台导航">
+            <a href="/admin.html" data-nav="dashboard">工作台</a>
+            <a href="/admin-review.html" data-nav="review">时刻表审核</a>
+            <a href="/admin-vehicles.html" data-nav="vehicles">车辆审核</a>
+            <a href="/admin-reports.html" data-nav="reports" class="is-active" aria-current="page">错误报告</a>
+            <a href="/admin-users.html" data-nav="users">用户信息</a>
+            <a href="/admin-profile.html" data-nav="profile">个人信息</a>
+        </nav>
+        <div id="headerAuthArea" class="admin-header-actions">
+            <hcw-button id="themeToggleBtn" flat icon aria-label="切换主题">🌙</hcw-button>
+            <a class="admin-user" href="/admin-profile.html" aria-label="查看管理员个人信息">
+                <span class="admin-avatar" id="adminAvatar" aria-hidden="true">管</span>
+                <span class="admin-user-meta">
+                    <span class="admin-user-name" id="adminNameDisplay">管理员</span>
+                    <span class="admin-user-email" id="adminEmailDisplay"></span>
+                </span>
+            </a>
+            <hcw-button id="logoutBtn" flat class="admin-logout">退出</hcw-button>
         </div>
     </hcw-body-header>
 
     <hcw-article>
-        <hcw-card>
-            <hcw-card-title class="card-title-row">
-                <span>错误报告</span>
-                <span id="reportCount" class="meta-count">—</span>
-            </hcw-card-title>
+        <header class="page-head">
+            <h1>错误报告</h1>
+            <p>按状态查看用户提交的时刻表错误反馈，核实后返还原作者修改或记录处理结果。</p>
+        </header>
 
-            <!-- 状态筛选：选中项带 primary 属性（见 src/pages/admin-reports.js 的 setActiveFilter） -->
-            <div class="menu-bar mt-sm">
-                <hcw-button id="filterOpen" primary flat>待处理</hcw-button>
+        <section class="panel" aria-labelledby="reports-title">
+            <div class="panel-head">
+                <h2 id="reports-title" class="section-title">报告列表</h2>
+                <span id="reportCount" class="meta-count">—</span>
+            </div>
+
+            <div class="menu-bar" role="tablist" aria-label="报告状态筛选">
+                <hcw-button id="filterOpen" primary>待处理</hcw-button>
                 <hcw-button id="filterResolved" flat>已处理</hcw-button>
                 <hcw-button id="filterAll" flat>全部</hcw-button>
             </div>
 
-            <!-- 三态：加载中 / 错误 / 空 -->
-            <div id="reportLoading" class="state-loading-lg mt-sm">加载中...</div>
+            <div id="reportLoading" class="state-loading mt-md">加载中...</div>
             <div id="reportError" class="hidden state-error"></div>
-            <div id="reportEmpty" class="hidden state-loading-lg">暂无待处理的错误报告</div>
+            <div id="reportEmpty" class="hidden state-loading">暂无待处理的错误报告</div>
 
-            <!-- 报告列表：每张卡片由脚本用 DOM API 构建（用户正文只用 textContent） -->
-            <div id="reportList" class="report-list mt-sm"></div>
-        </hcw-card>
+            <div id="reportList" class="report-list"></div>
+        </section>
     </hcw-article>
 
     <hcw-body-footer></hcw-body-footer>
